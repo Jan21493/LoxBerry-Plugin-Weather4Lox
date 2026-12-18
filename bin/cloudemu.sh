@@ -9,6 +9,18 @@ set -a
 . /etc/environment
 set +a
 
+# Root operations: everything that needs root goes through one fixed helper,
+# installed root-owned by postroot.sh; sudoers allows only that program.
+# This script itself runs unprivileged ("loxberry"), or as root during upgrade.
+W4L_ROOT_BIN="$LBHOMEDIR/sbin/plugins/$pluginname/w4l-root"
+function W4L_ROOT {
+    if [ "$(id -u)" -eq 0 ]; then
+        "$W4L_ROOT_BIN" "$@"
+    else
+        sudo -n "$W4L_ROOT_BIN" "$@"
+    fi
+}
+
 # ── Verbose option for logging to standard output ───────────────────────────────────────────
 # Argument parsing for the --verbose switch (before log start)
 # LoxBerry Bashlib reacts to the set ENVIRONMENT="terminal" to display output directly on the shell
@@ -139,10 +151,9 @@ case "$ACTION" in
         LOGDEB "  address=/weather-beta.loxone.com/$OWNIP will be added to /etc/dnsmasq.d/$pluginname.conf"
         LOGINF "Redirecting weather.loxone.com to $OWNIP."
 
-        sudo sh -c "echo 'address=/weather.loxone.com/$OWNIP' > /etc/dnsmasq.d/$pluginname.conf" 2>&1 | PIPE_TO_LOG
-        sudo sh -c "echo 'address=/weather-beta.loxone.com/$OWNIP' >> /etc/dnsmasq.d/$pluginname.conf" 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-plugin "$OWNIP" 2>&1 | PIPE_TO_LOG
         LOGINF "Restarting dnsmasq service"
-        sudo service dnsmasq restart 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-restart 2>&1 | PIPE_TO_LOG
     else
         LOGINF "No DNSMasq Plugin found. Will set up standalone dnsmasq for Weather4Lox Cloud Emulator and manage its lifecycle."
         LOGINF "Installing and enabling DNSMasq, add configuration for Weather4Lox, and set upstream DNS servers."
@@ -151,27 +162,20 @@ case "$ACTION" in
         if ! command -v dnsmasq > /dev/null 2>&1; then
             LOGINF "Installing dnsmasq for Cloud Emulator (this takes a moment)..."
             # Recommended before apt-get install
-            sudo apt-get update 2>&1 | PIPE_TO_LOG
-            sudo apt-get install -y dnsmasq 2>&1 | PIPE_TO_LOG
+            W4L_ROOT dnsmasq-install 2>&1 | PIPE_TO_LOG
         fi
         
         # 2. enable and start dnsmasq in any case, even if it was already installed, to apply new configuration
         LOGDEB "Enable dnsmasq and stop it temporarily."
-        sudo systemctl enable dnsmasq 2>&1 | PIPE_TO_LOG
         # stop before configuring to avoid potential issues with dnsmasq running with incomplete config during setup
-        sudo systemctl stop dnsmasq 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-enable-stop 2>&1 | PIPE_TO_LOG
 
         # 3. Configure dnsmasq
         LOGDEB "Redirecting weather.loxone.com to $OWNIP."
-        sudo sh -c "echo 'address=/weather.loxone.com/$OWNIP' > /etc/dnsmasq.d/$pluginname.conf" 2>&1 | PIPE_TO_LOG
-        sudo sh -c "echo 'address=/weather-beta.loxone.com/$OWNIP' >> /etc/dnsmasq.d/$pluginname.conf" 2>&1 | PIPE_TO_LOG
-
-        sudo sh -c "echo '# add cloudflare DNS servers' >> /etc/dnsmasq.d/$pluginname.conf" 2>&1 | PIPE_TO_LOG
-        sudo sh -c "echo 'server=1.1.1.1' >> /etc/dnsmasq.d/$pluginname.conf" 2>&1 | PIPE_TO_LOG
-        sudo sh -c "echo 'server=1.0.0.1' >> /etc/dnsmasq.d/$pluginname.conf" 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-standalone "$OWNIP" 2>&1 | PIPE_TO_LOG
         LOGDEB "Adding Cloudflare DNS servers (1.1.1.1 and 1.0.0.1) to DNSmasq config"
         LOGINF "Restarting dnsmasq service"
-        sudo service dnsmasq restart 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-restart 2>&1 | PIPE_TO_LOG
 
         # ── Check status of DNSMasq service and log details ─────────────────
         if systemctl is-active --quiet dnsmasq; then
@@ -189,9 +193,9 @@ case "$ACTION" in
     fi
     # Enable Apache Config
     LOGINF "Enabling Apache2 Configuration for Weather4Lox"
-    sudo a2ensite 001-$pluginname 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-site-enable 2>&1 | PIPE_TO_LOG
     LOGDEB "Reloading Apache2 to apply changes"
-    sudo service apache2 reload 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-reload 2>&1 | PIPE_TO_LOG
     
     # ── Check status of Apache2 service and log details ─────────────────
     if systemctl is-active --quiet apache2; then
@@ -225,43 +229,43 @@ case "$ACTION" in
         LOGINF "Found installed DNSMasq Plugin. Will only remove Weather4Lox specific entries:"
         LOGINF "  removing /etc/dnsmasq.d/$pluginname.conf"
 
-        sudo rm -f /etc/dnsmasq.d/$pluginname.conf 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-remove 2>&1 | PIPE_TO_LOG
         LOGINF "Restarting dnsmasq service"
-        sudo service dnsmasq restart 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-restart 2>&1 | PIPE_TO_LOG
     else
         LOGINF "No DNSMasq Plugin found. Removing standalone dnsmasq for Weather4Lox."
         LOGINF "This includes removing the Weather4Lox configuration and restoring any previous DNS settings."
 
         # 1. Remove weather4lox dnsmasq config
         LOGDEB "Step 1: Removing /etc/dnsmasq.d/$pluginname.conf"
-        sudo rm -f /etc/dnsmasq.d/$pluginname.conf 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-remove 2>&1 | PIPE_TO_LOG
 
         # 2. Stop dnsmasq service
         LOGDEB "Step 2: Stopping dnsmasq service"
-        sudo systemctl stop dnsmasq 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-stop 2>&1 | PIPE_TO_LOG
 
         # 2a. Logging off dnsmasq from resolvconf 
         if command -v resolvconf >/dev/null 2>&1; then
             LOGDEB "Step 2a: resolvconf used - unregistering dnsmasq from resolvconf"
-            sudo resolvconf -d lo.dnsmasq 2>&1 | PIPE_TO_LOG
+            W4L_ROOT resolvconf-unregister 2>&1 | PIPE_TO_LOG
         fi
 
         # 3. Deinstalling dnsmasq packages
         LOGDEB "Step 3: Purging dnsmasq packages"
-        sudo apt-get purge -y dnsmasq dnsmasq-base 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-purge 2>&1 | PIPE_TO_LOG
 
         # 4. Generate /etc/resolv.conf from configured upstream DNS servers in resolvconf if available,
         #    to restore original DNS configuration before dnsmasq was installed
         if command -v resolvconf >/dev/null 2>&1; then
             LOGDEB "Step 4: resolvconf used - updating resolv.conf"
-            sudo resolvconf -u 2>&1 | PIPE_TO_LOG
+            W4L_ROOT resolvconf-update 2>&1 | PIPE_TO_LOG
         fi
     fi
     # Disable Apache Config
     LOGINF "Disabling Apache2 Configuration for Weather4Lox"
-    sudo a2dissite 001-$pluginname 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-site-disable 2>&1 | PIPE_TO_LOG
     LOGDEB "Reloading Apache2 to apply changes"
-    sudo service apache2 reload 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-reload 2>&1 | PIPE_TO_LOG
 
     # ── Check status of Apache2 service and log details ─────────────────
     if systemctl is-active --quiet apache2; then

@@ -279,14 +279,13 @@ fixture("$runtime/log/webpage.html", 'old webpage');
 fixture("$runtime/html/ocean.theme.html", '<html>shipped ocean</html>');
 fixture("$runtime/templates/lang/language_en.ini", "[SETTINGS]\nSHIPPED=1\n");
 fixture("$runtime/html/old.theme.html", '<html>old custom</html>');
-fixture("$runtime/bin/sudo", "#!/bin/sh\nexec \"\$@\"\n");
 fixture("$runtime/bin/cloudemu.sh", <<'SH');
 #!/bin/sh
 echo "$1" >> "$BACKUP_TEST_HOME/actions"
 echo "Emulator output must not enter the HTTP response"
 if [ -e "$BACKUP_TEST_HOME/fail-enable" ] && [ "$1" = enable ]; then exit 1; fi
 SH
-chmod 0755, "$runtime/bin/sudo", "$runtime/bin/cloudemu.sh";
+chmod 0755, "$runtime/bin/cloudemu.sh";
 symlink("$FindBin::Bin/../bin/lib", "$runtime/bin/lib") or die "Cannot link test library: $!";
 symlink("$FindBin::Bin/../bin/cronjob.pl", "$runtime/bin/cronjob.pl") or die "Cannot link test cron: $!";
 my $script = "$FindBin::Bin/../webfrontend/htmlauth/config-backup.cgi";

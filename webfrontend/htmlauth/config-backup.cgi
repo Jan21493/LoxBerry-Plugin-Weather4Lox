@@ -34,7 +34,7 @@ sub apply_runtime {
         symlink("$lbpbindir/cronjob.pl", $cronlink) or die "Cannot create cron link: $!\n";
     }
     if (($cfg->param('SERVER.EMU') || 0) != ($previous_cfg->param('SERVER.EMU') || 0)) {
-        open my $process, '-|', 'sudo', "$lbpbindir/cloudemu.sh",
+        open my $process, '-|', "$lbpbindir/cloudemu.sh",
             $cfg->param('SERVER.EMU') ? 'enable' : 'disable'
             or die "Cannot start cloud emulator configuration: $!\n";
         while (my $line = <$process>) {

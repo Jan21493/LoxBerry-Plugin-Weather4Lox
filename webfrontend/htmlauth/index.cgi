@@ -212,9 +212,9 @@ if ($cgi->param('saveformdata3')) {
 
     # Enable/Disable CloudEmu
     if ( $emu_value ) {
-        system("sudo $lbpbindir/cloudemu.sh enable > /dev/null 2>&1");
+        system("$lbpbindir/cloudemu.sh enable > /dev/null 2>&1");
     } else {
-        system("sudo $lbpbindir/cloudemu.sh disable > /dev/null 2>&1");
+        system("$lbpbindir/cloudemu.sh disable > /dev/null 2>&1");
     }
 
     save($message);
