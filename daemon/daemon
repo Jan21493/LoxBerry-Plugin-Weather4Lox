@@ -2,6 +2,14 @@
 
 # pluginname=$(basename $0 .sh)
 pluginname=REPLACELBPPLUGINDIR
+
+# LoxBerry starts plugin daemons as root at boot. Everything below reads, writes
+# or executes files the "loxberry" user can modify (config, data, log, bin), so it
+# must not run as root. Root operations of the Cloud Emulator go through the
+# root-owned helper via sudo (see sudoers/sudoers).
+if [ "$(id -u)" -eq 0 ]; then
+	exec /sbin/runuser -u loxberry -- /bin/bash "$0" "$@"
+fi
 touch $LBPLOG/$pluginname/weather4lox.log > /dev/null 2>&1
 
 echo "DAEMON: Starting DAEMON script" >> $LBPLOG/$pluginname/weather4lox.log

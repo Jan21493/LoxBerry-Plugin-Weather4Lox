@@ -158,6 +158,17 @@ else
   run_cmd "Installing root helper w4l-root" install -o root -g root -m 0755 "$W4L_SBIN_SRC" "$W4L_SBIN_DIR/w4l-root"
 fi
 
+# Older versions ran cloudemu.sh as root and left root-owned log/lock files
+# behind; now that it runs as loxberry it could not open them anymore.
+# -P/-h never follow symlinks; only regular single-link files are changed.
+W4L_LOGDIR="$ARGV5/log/plugins/$ARGV3"
+if [ -d "$W4L_LOGDIR" ] && [ ! -L "$W4L_LOGDIR" ]; then
+  run_cmd "Handing over root-owned emulator log files to loxberry" \
+    find -P "$W4L_LOGDIR" -maxdepth 1 -type f -links 1 \
+      \( -name '.weather4lox_Emulator.lock' -o -name '*_Emulator.log' -o -name 'weather4lox.log' \) \
+      ! -user loxberry -exec chown -h loxberry:loxberry {} +
+fi
+
 if [ $INSTALL_ERRORS -gt 0 ]; then
   echo "<ERROR> POSTROOT completed with $INSTALL_ERRORS error(s). Some features may not work correctly."
 else

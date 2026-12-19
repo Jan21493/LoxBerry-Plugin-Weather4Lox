@@ -14,7 +14,8 @@ our ($mqttsep, $sendUDP, $sendUDPqueue, $sendMQTT, $mqtt, $topic, %tmpl_vars);
 my ($weatherDataHandle, $weatherDataTemp);
 my (@published, @logs);
 
-sub LOGINF ($) { push @logs, $_[0] }
+sub LOGINF ($) { die "Unexpected info log: $_[0]" }
+sub LOGDEB ($) { push @logs, $_[0] }
 sub LOGERR ($) { die $_[0] }
 sub weatherDataError { die $_[0] }
 
@@ -71,7 +72,7 @@ for my $sep ('/', '_') {
                 $expectedUDP .= "$name\@$expected; " if $toMS;
                 push @expectedMQTT, ["$topic/" . join($sep, @parts), encode_utf8($expected)] if $toMS;
                 ok(grep($_ eq "Adding value to weatherdata.html      $name\@" . encode_utf8($expected), @logs),
-                    "$name is logged with the HTML name");
+                    "$name is logged at debug level with the HTML name");
             }
             close($weatherDataHandle) or die $!;
             is($html, encode_utf8($expectedHTML), 'HTML always has underscore names and escaped UTF-8 values');

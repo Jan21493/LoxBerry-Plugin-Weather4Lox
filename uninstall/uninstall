@@ -6,9 +6,11 @@ a2dissite 001-REPLACELBPPLUGINDIR > /dev/null 2>&1
 rm $LBHOMEDIR/system/apache2/sites-available/001-REPLACELBPPLUGINDIR.conf > /dev/null 2>&1
 service apache2 reload > /dev/null 2>&1
 
-# Cleanly disable Cloud Emulator (handles DNS restoration, dnsmasq removal, Apache config)
+# Cleanly disable Cloud Emulator (handles DNS restoration, dnsmasq removal, Apache config).
+# This script runs as root, but cloudemu.sh is writable by "loxberry": run it as
+# loxberry; its root operations use the helper, which is removed only afterwards.
 if [ -x "$LBHOMEDIR/bin/plugins/REPLACELBPPLUGINDIR/cloudemu.sh" ]; then
-    $LBHOMEDIR/bin/plugins/REPLACELBPPLUGINDIR/cloudemu.sh disable
+    /sbin/runuser -u loxberry -- "$LBHOMEDIR/bin/plugins/REPLACELBPPLUGINDIR/cloudemu.sh" disable
 fi
 
 echo "<INFO> Removing root helper"

@@ -122,4 +122,21 @@ like($postroot, qr{W4L_SBIN_DIR="\$ARGV5/sbin/plugins/weather4lox"}, 'postroot t
 like(read_file("$root/uninstall/uninstall"), qr{sbin/plugins/REPLACELBPPLUGINDIR/w4l-root},
     'uninstall removes the helper');
 
+# Root-run hooks must not execute loxberry-writable code as root.
+my $daemon = read_file("$root/daemon/daemon");
+my ($daemon_head) = $daemon =~ /\A(.*?)\nfi\n/s;
+like($daemon_head, qr{if \[ "\$\(id -u\)" -eq 0 \]; then\s+exec /sbin/runuser -u loxberry -- /bin/bash "\$0" "\$\@"},
+    'daemon drops root privileges before doing anything else');
+unlike($daemon_head, qr{cloudemu|iniparser|\bcp\b|chown}, 'daemon does no work before dropping root');
+
+my $uninstall = read_file("$root/uninstall/uninstall");
+my @emu_calls = grep { /cloudemu\.sh"?\s+disable/ && !/^\s*#/ } split /\n/, $uninstall;
+is(scalar(@emu_calls), 1, 'uninstall calls cloudemu.sh disable once');
+like($emu_calls[0], qr{^\s*/sbin/runuser -u loxberry -- }, 'uninstall runs cloudemu.sh as loxberry');
+ok(index($uninstall, 'cloudemu.sh" disable') < index($uninstall, 'rm -f "$LBHOMEDIR/sbin/plugins/REPLACELBPPLUGINDIR/w4l-root"'),
+    'uninstall removes the helper only after disabling the emulator');
+
+like($postroot, qr{find -P "\$W4L_LOGDIR".*-links 1.*-exec chown -h loxberry:loxberry}s,
+    'postroot hands over old root-owned emulator log files without following symlinks');
+
 done_testing();

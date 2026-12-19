@@ -11,7 +11,8 @@ set +a
 
 # Root operations: everything that needs root goes through one fixed helper,
 # installed root-owned by postroot.sh; sudoers allows only that program.
-# This script itself runs unprivileged ("loxberry"), or as root during upgrade.
+# This script itself must run unprivileged ("loxberry"); root callers (daemon,
+# uninstall) start it via runuser because this file is writable by loxberry.
 W4L_ROOT_BIN="$LBHOMEDIR/sbin/plugins/$pluginname/w4l-root"
 function W4L_ROOT {
     if [ "$(id -u)" -eq 0 ]; then

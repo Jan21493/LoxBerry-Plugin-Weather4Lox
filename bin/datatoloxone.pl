@@ -1069,7 +1069,7 @@ sub sendToLox {
 
     # Log data if defined (reduce loggin amount)
     if (defined $doLog && $doLog) {
-        LOGINF "Adding value to weatherdata.html      $name\@" . encode_utf8($value);
+        LOGDEB "Adding value to weatherdata.html      $name\@" . encode_utf8($value);
     }
 
     # Add weather data to HTML webpage
@@ -1089,7 +1089,7 @@ sub sendToLox {
     # Add weather data to queue to send them later via UDP to Loxone
     if ($sendUDP) {
         $sendUDPqueue .= "$name\@$value; ";
-        LOGINF "Adding value to UDP send queue        $name\@" . encode_utf8($value);
+        LOGDEB "Adding value to UDP send queue        $name\@" . encode_utf8($value);
     }
 
     return();
@@ -1146,7 +1146,7 @@ sub sendMQTT {
             $mtopic =~ s/\+/\_\_/g;
             # Log data if defined (reduce loggin amount)
             if (defined $doLog && $doLog) {
-                LOGINF "Publishing value to MQTT: " . $topic . "/" . $mtopic . " " . encode_utf8($value);
+                LOGDEB "Publishing value to MQTT: " . $topic . "/" . $mtopic . " " . encode_utf8($value);
             }
             # Send the topic and value to the MQTT broker as a retained message
             $mqtt->retain($topic . "/" . $mtopic, encode_utf8($value));
