@@ -11,6 +11,11 @@ if [ -x "$LBHOMEDIR/bin/plugins/REPLACELBPPLUGINDIR/cloudemu.sh" ]; then
     $LBHOMEDIR/bin/plugins/REPLACELBPPLUGINDIR/cloudemu.sh disable
 fi
 
+echo "<INFO> Removing root helper"
+rm -f "$LBHOMEDIR/sbin/plugins/REPLACELBPPLUGINDIR/w4l-root" > /dev/null 2>&1
+rmdir "$LBHOMEDIR/sbin/plugins/REPLACELBPPLUGINDIR" > /dev/null 2>&1
+rmdir "$LBHOMEDIR/sbin/plugins" > /dev/null 2>&1
+
 echo "<INFO> Un-Installing Cronjob"
 rm $LBHOMEDIR/system/cron/cron.hourly/99-weather4lox_cronjob > /dev/null 2>&1
 

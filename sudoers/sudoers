@@ -1,3 +1,11 @@
 # Sudoers file for the Weather4Lox plugin.
-# Note: All scripts in sbin will be added automatically by LoxBerry.
-%loxberry ALL = NOPASSWD: REPLACELBPBINDIR/cloudemu.sh, /bin/sh, /bin/rm, /bin/touch, /bin/echo, /usr/sbin/service, /usr/sbin/a2ensite, /usr/sbin/a2dissite, /usr/bin/tee, /bin/mkdir, /usr/bin/mkdir, /usr/bin/apt-get, /usr/bin/systemctl, /bin/systemctl, /bin/ln, /usr/bin/ln, /usr/sbin/resolvconf
+#
+# Least privilege: the loxberry group may run exactly ONE program as root, the
+# plugin's own helper. It is installed by postroot.sh into a root-owned folder
+# and only accepts a fixed list of sub-commands (see sbin/w4l-root).
+# Do NOT add generic commands (sh, rm, tee, ln, apt-get, systemctl, ...) or
+# scripts from the loxberry-writable plugin folders here.
+#
+# Note: LoxBerry does NOT add plugin scripts automatically (checked in
+# plugininstall.pl); this file is copied as-is to system/sudoers/weather4lox.
+%loxberry ALL = NOPASSWD: REPLACELBHOMEDIR/sbin/plugins/weather4lox/w4l-root

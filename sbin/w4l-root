@@ -1,0 +1,138 @@
+#!/bin/bash
+# w4l-root - the ONLY program the Weather4Lox plugin may run as root via sudo.
+#
+# Installed by postroot.sh to <LBHOMEDIR>/sbin/plugins/weather4lox/w4l-root
+# (owner root:root, mode 0755, in a root-owned directory) and referenced by
+# name from the plugin's sudoers file. It must never be run from a location
+# that the "loxberry" user can write to.
+#
+# It offers a fixed list of sub-commands for the cloud weather emulator
+# (dnsmasq and Apache site handling). It accepts no free-form paths, no
+# command lines and no shell fragments. The only variable argument is an
+# IPv4 address that is validated strictly.
+#
+# Usage: w4l-root <command> [<ipv4>]
+#   dnsmasq-conf-plugin <ipv4>      write /etc/dnsmasq.d/weather4lox.conf (shared dnsmasq)
+#   dnsmasq-conf-standalone <ipv4>  same, plus upstream DNS servers (own dnsmasq)
+#   dnsmasq-conf-remove             remove /etc/dnsmasq.d/weather4lox.conf
+#   dnsmasq-install                 apt-get update + install dnsmasq
+#   dnsmasq-enable-stop             systemctl enable + stop dnsmasq
+#   dnsmasq-restart                 restart dnsmasq
+#   dnsmasq-stop                    stop dnsmasq
+#   dnsmasq-purge                   purge dnsmasq packages
+#   resolvconf-unregister           resolvconf -d lo.dnsmasq
+#   resolvconf-update               resolvconf -u
+#   apache-site-enable              a2ensite 001-weather4lox
+#   apache-site-disable             a2dissite 001-weather4lox
+#   apache-reload                   reload apache2
+#
+# Exit codes: 64 usage/invalid argument, 77 not root, otherwise the exit code
+# of the underlying system command.
+
+PLUGIN="weather4lox"
+CONFDIR="/etc/dnsmasq.d"
+CONFFILE="$CONFDIR/$PLUGIN.conf"
+SITE="001-$PLUGIN"
+
+# Returns 0 if $1 is a plain dotted-quad IPv4 address usable as a LAN address.
+valid_ipv4() {
+    local ip=$1 o
+    local re='^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$'
+    [[ $ip =~ $re ]] || return 1
+    for o in "${BASH_REMATCH[@]:1:4}"; do
+        (( o <= 255 )) || return 1
+    done
+    (( BASH_REMATCH[1] != 0 && BASH_REMATCH[1] != 127 && BASH_REMATCH[1] < 224 )) || return 1
+    return 0
+}
+
+# Prints the dnsmasq configuration for IP $1; $2 = "standalone" adds upstream DNS.
+render_conf() {
+    local ip=$1 mode=$2
+    printf 'address=/weather.loxone.com/%s\n' "$ip"
+    printf 'address=/weather-beta.loxone.com/%s\n' "$ip"
+    if [ "$mode" = standalone ]; then
+        printf '# add cloudflare DNS servers\n'
+        printf 'server=1.1.1.1\n'
+        printf 'server=1.0.0.1\n'
+    fi
+}
+
+write_conf() {
+    local tmp
+    # Dot-files are ignored by dnsmasq, so a half-written file is never read.
+    tmp=$(mktemp "$CONFDIR/.$PLUGIN.XXXXXX") || return 1
+    if render_conf "$1" "$2" > "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$CONFFILE"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
+usage() {
+    echo "Usage: $0 <command> [<ipv4>] - see header of this script" >&2
+    exit 64
+}
+
+main() {
+    local cmd=${1:-}
+
+    # 1. Validate the command line completely before doing anything.
+    case "$cmd" in
+        dnsmasq-conf-plugin|dnsmasq-conf-standalone)
+            [ $# -eq 2 ] || usage
+            valid_ipv4 "$2" || { echo "Invalid IPv4 address" >&2; exit 64; }
+            ;;
+        dnsmasq-conf-remove|dnsmasq-install|dnsmasq-enable-stop|dnsmasq-restart|dnsmasq-stop|\
+        dnsmasq-purge|resolvconf-unregister|resolvconf-update|\
+        apache-site-enable|apache-site-disable|apache-reload)
+            [ $# -eq 1 ] || usage
+            ;;
+        *)
+            usage
+            ;;
+    esac
+
+    [ "$(id -u)" -eq 0 ] || { echo "Must be run as root (via sudo)" >&2; exit 77; }
+
+    # 2. Fixed environment; nothing is inherited from the caller.
+    export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    export LC_ALL=C
+    unset BASH_ENV ENV IFS
+    umask 022
+
+    case "$cmd" in
+        dnsmasq-conf-plugin)     write_conf "$2" plugin ;;
+        dnsmasq-conf-standalone) write_conf "$2" standalone ;;
+        dnsmasq-conf-remove)     rm -f "$CONFFILE" ;;
+        dnsmasq-install)
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y dnsmasq
+            ;;
+        dnsmasq-enable-stop)
+            systemctl enable dnsmasq
+            systemctl stop dnsmasq
+            ;;
+        dnsmasq-restart)         service dnsmasq restart ;;
+        dnsmasq-stop)            systemctl stop dnsmasq ;;
+        dnsmasq-purge)
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get purge -y dnsmasq dnsmasq-base
+            ;;
+        resolvconf-unregister)
+            if command -v resolvconf >/dev/null 2>&1; then resolvconf -d lo.dnsmasq; fi
+            ;;
+        resolvconf-update)
+            if command -v resolvconf >/dev/null 2>&1; then resolvconf -u; fi
+            ;;
+        apache-site-enable)      a2ensite "$SITE" ;;
+        apache-site-disable)     a2dissite "$SITE" ;;
+        apache-reload)           service apache2 reload ;;
+    esac
+}
+
+# Allow tests to source this file and call the pure functions.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi

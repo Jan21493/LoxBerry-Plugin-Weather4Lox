@@ -145,6 +145,19 @@ run_cmd "Adding Apache2 headers module" a2enmod headers
 # apt-get update
 # apt-get install -y libdatetime-format-iso8601-perl
 
+# Install the single root helper used by the Cloud Emulator (see sudoers/sudoers).
+# It must live in a root-owned location, NOT in the loxberry-writable plugin
+# folders, otherwise sudo access to it would be equivalent to root access.
+W4L_SBIN_SRC="${PTEMPPATH:-$PWD}/sbin/w4l-root"
+W4L_SBIN_DIR="$ARGV5/sbin/plugins/weather4lox"
+if [ ! -f "$W4L_SBIN_SRC" ]; then
+  echo "<ERROR> Root helper not found in installation package: $W4L_SBIN_SRC"
+  INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
+else
+  run_cmd "Creating root-owned helper folder" install -d -o root -g root -m 0755 "$ARGV5/sbin/plugins" "$W4L_SBIN_DIR"
+  run_cmd "Installing root helper w4l-root" install -o root -g root -m 0755 "$W4L_SBIN_SRC" "$W4L_SBIN_DIR/w4l-root"
+fi
+
 if [ $INSTALL_ERRORS -gt 0 ]; then
   echo "<ERROR> POSTROOT completed with $INSTALL_ERRORS error(s). Some features may not work correctly."
 else
