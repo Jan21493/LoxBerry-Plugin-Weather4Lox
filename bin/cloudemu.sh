@@ -14,12 +14,22 @@ set +a
 # This script itself must run unprivileged ("loxberry"); root callers (daemon,
 # uninstall) start it via runuser because this file is writable by loxberry.
 W4L_ROOT_BIN="$LBHOMEDIR/sbin/plugins/$pluginname/w4l-root"
+# Output goes to the log. A failing call is logged as error and counted, so the
+# script can no longer report "enabled"/"disabled" after a refused root action.
+W4L_ERRORS=0
 function W4L_ROOT {
+    local rc
     if [ "$(id -u)" -eq 0 ]; then
-        "$W4L_ROOT_BIN" "$@"
+        "$W4L_ROOT_BIN" "$@" 2>&1 | PIPE_TO_LOG
     else
-        sudo -n "$W4L_ROOT_BIN" "$@"
+        sudo -n "$W4L_ROOT_BIN" "$@" 2>&1 | PIPE_TO_LOG
     fi
+    rc=${PIPESTATUS[0]}
+    if [ "$rc" -ne 0 ]; then
+        LOGERR "Root helper action '$1' failed with exit code $rc (see lines above)."
+        W4L_ERRORS=$((W4L_ERRORS + 1))
+    fi
+    return "$rc"
 }
 
 # ── Verbose option for logging to standard output ───────────────────────────────────────────
@@ -122,10 +132,22 @@ LOGOK "Loxone weather cloud emulator script started ..."
 #fi
 
 # Check if we figured out an IP
-# Use PIPE_TO_LOG to capture potential errors/output of the Perl script in the log
-OWNIP=$(perl $LBHOMEDIR/bin/plugins/$pluginname/ownip.pl 2>&1)
+# stdout is the address only; warnings on stderr (e.g. locale) go to the log and
+# must not end up in OWNIP, otherwise the root helper rejects the address.
+OWNIP_STDERR=$(mktemp)
+OWNIP=$(perl $LBHOMEDIR/bin/plugins/$pluginname/ownip.pl 2>"$OWNIP_STDERR")
+if [ -s "$OWNIP_STDERR" ]; then
+    LOGWARN "ownip.pl printed warnings:"
+    PIPE_TO_LOG < "$OWNIP_STDERR"
+fi
+rm -f "$OWNIP_STDERR"
 if [ -z "$OWNIP" ]; then
     LOGERR "Cannot figure out a valid IP address. Giving up."
+    LOGERR "Cloud Emulator failed"
+    exit 1
+fi
+if ! [[ $OWNIP =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    LOGERR "ownip.pl did not return a plain IPv4 address: '$OWNIP'. Giving up."
     LOGERR "Cloud Emulator failed"
     exit 1
 fi
@@ -133,7 +155,7 @@ LOGDEB "Own IP address of Loxberry: $OWNIP"
 
 # Check if own IP is reachable
 ping -c1 $OWNIP 2>&1 | PIPE_TO_LOG
-if [ $? -ne 0 ]; then
+if [ "${PIPESTATUS[0]}" -ne 0 ]; then
     LOGERR "Cannot reach my own IP address $OWNIP. Giving up."
     LOGERR "Cloud Emulator failed"
     exit 1
@@ -152,9 +174,9 @@ case "$ACTION" in
         LOGDEB "  address=/weather-beta.loxone.com/$OWNIP will be added to /etc/dnsmasq.d/$pluginname.conf"
         LOGINF "Redirecting weather.loxone.com to $OWNIP."
 
-        W4L_ROOT dnsmasq-conf-plugin "$OWNIP" 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-plugin "$OWNIP"
         LOGINF "Restarting dnsmasq service"
-        W4L_ROOT dnsmasq-restart 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-restart
     else
         LOGINF "No DNSMasq Plugin found. Will set up standalone dnsmasq for Weather4Lox Cloud Emulator and manage its lifecycle."
         LOGINF "Installing and enabling DNSMasq, add configuration for Weather4Lox, and set upstream DNS servers."
@@ -163,20 +185,20 @@ case "$ACTION" in
         if ! command -v dnsmasq > /dev/null 2>&1; then
             LOGINF "Installing dnsmasq for Cloud Emulator (this takes a moment)..."
             # Recommended before apt-get install
-            W4L_ROOT dnsmasq-install 2>&1 | PIPE_TO_LOG
+            W4L_ROOT dnsmasq-install
         fi
         
         # 2. enable and start dnsmasq in any case, even if it was already installed, to apply new configuration
         LOGDEB "Enable dnsmasq and stop it temporarily."
         # stop before configuring to avoid potential issues with dnsmasq running with incomplete config during setup
-        W4L_ROOT dnsmasq-enable-stop 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-enable-stop
 
         # 3. Configure dnsmasq
         LOGDEB "Redirecting weather.loxone.com to $OWNIP."
-        W4L_ROOT dnsmasq-conf-standalone "$OWNIP" 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-standalone "$OWNIP"
         LOGDEB "Adding Cloudflare DNS servers (1.1.1.1 and 1.0.0.1) to DNSmasq config"
         LOGINF "Restarting dnsmasq service"
-        W4L_ROOT dnsmasq-restart 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-restart
 
         # ── Check status of DNSMasq service and log details ─────────────────
         if systemctl is-active --quiet dnsmasq; then
@@ -194,9 +216,9 @@ case "$ACTION" in
     fi
     # Enable Apache Config
     LOGINF "Enabling Apache2 Configuration for Weather4Lox"
-    W4L_ROOT apache-site-enable 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-site-enable
     LOGDEB "Reloading Apache2 to apply changes"
-    W4L_ROOT apache-reload 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-reload
     
     # ── Check status of Apache2 service and log details ─────────────────
     if systemctl is-active --quiet apache2; then
@@ -214,12 +236,16 @@ case "$ACTION" in
 
     # Check if public FQDN is reachable
     ping -c1 www.google.com 2>&1 | PIPE_TO_LOG
-    if [ $? -ne 0 ]; then
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then
         LOGERR "Cannot reach www.google.com. This might indicate a serious network issue."
     else
         LOGOK "Public FQDN is reachable, so DNS name resolution is working."
     fi
 
+    if [ "$W4L_ERRORS" -gt 0 ]; then
+        LOGERR "Loxone Cloud emulator script finished with $W4L_ERRORS failed root action(s) - emulator may not be enabled correctly."
+        exit 1
+    fi
     LOGOK "Loxone Cloud emulator script finished - emulator is enabled."
     exit 0
   ;;
@@ -230,43 +256,43 @@ case "$ACTION" in
         LOGINF "Found installed DNSMasq Plugin. Will only remove Weather4Lox specific entries:"
         LOGINF "  removing /etc/dnsmasq.d/$pluginname.conf"
 
-        W4L_ROOT dnsmasq-conf-remove 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-remove
         LOGINF "Restarting dnsmasq service"
-        W4L_ROOT dnsmasq-restart 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-restart
     else
         LOGINF "No DNSMasq Plugin found. Removing standalone dnsmasq for Weather4Lox."
         LOGINF "This includes removing the Weather4Lox configuration and restoring any previous DNS settings."
 
         # 1. Remove weather4lox dnsmasq config
         LOGDEB "Step 1: Removing /etc/dnsmasq.d/$pluginname.conf"
-        W4L_ROOT dnsmasq-conf-remove 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-conf-remove
 
         # 2. Stop dnsmasq service
         LOGDEB "Step 2: Stopping dnsmasq service"
-        W4L_ROOT dnsmasq-stop 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-stop
 
         # 2a. Logging off dnsmasq from resolvconf 
         if command -v resolvconf >/dev/null 2>&1; then
             LOGDEB "Step 2a: resolvconf used - unregistering dnsmasq from resolvconf"
-            W4L_ROOT resolvconf-unregister 2>&1 | PIPE_TO_LOG
+            W4L_ROOT resolvconf-unregister
         fi
 
         # 3. Deinstalling dnsmasq packages
         LOGDEB "Step 3: Purging dnsmasq packages"
-        W4L_ROOT dnsmasq-purge 2>&1 | PIPE_TO_LOG
+        W4L_ROOT dnsmasq-purge
 
         # 4. Generate /etc/resolv.conf from configured upstream DNS servers in resolvconf if available,
         #    to restore original DNS configuration before dnsmasq was installed
         if command -v resolvconf >/dev/null 2>&1; then
             LOGDEB "Step 4: resolvconf used - updating resolv.conf"
-            W4L_ROOT resolvconf-update 2>&1 | PIPE_TO_LOG
+            W4L_ROOT resolvconf-update
         fi
     fi
     # Disable Apache Config
     LOGINF "Disabling Apache2 Configuration for Weather4Lox"
-    W4L_ROOT apache-site-disable 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-site-disable
     LOGDEB "Reloading Apache2 to apply changes"
-    W4L_ROOT apache-reload 2>&1 | PIPE_TO_LOG
+    W4L_ROOT apache-reload
 
     # ── Check status of Apache2 service and log details ─────────────────
     if systemctl is-active --quiet apache2; then
@@ -284,12 +310,16 @@ case "$ACTION" in
 
     # Check if public FQDN is reachable
     ping -c1 www.google.com 2>&1 | PIPE_TO_LOG
-    if [ $? -ne 0 ]; then
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then
         LOGERR "Cannot reach www.google.com. This might indicate a serious network issue."
     else
         LOGOK "Public FQDN is reachable, so DNS name resolution is working."
     fi
 
+    if [ "$W4L_ERRORS" -gt 0 ]; then
+        LOGERR "Loxone Cloud emulator script finished with $W4L_ERRORS failed root action(s) - emulator may not be disabled correctly."
+        exit 1
+    fi
     LOGOK "Loxone Cloud emulator script finished - emulator is disabled."
     exit 0
   ;;
