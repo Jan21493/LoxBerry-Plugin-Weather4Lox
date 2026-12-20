@@ -1,0 +1,80 @@
+===== Open-Meteo: Wettermodelle einfach erklärt =====
+
+//Stand der Angaben: Open-Meteo-Dokumentation (open-meteo.com/en/docs), abgerufen am 20.12.2026. Modelle und Reichweiten ändern sich gelegentlich, im Zweifel gilt die Open-Meteo-Seite.//
+
+==== Was ist ein Wettermodell? ====
+
+Ein Wettermodell ist ein Rechenprogramm eines Wetterdienstes. Es teilt die Atmosphäre in ein Gitter aus vielen kleinen Kästchen und berechnet für jedes Kästchen, wie sich Temperatur, Wind, Wolken und Niederschlag in den nächsten Stunden und Tagen entwickeln. Open-Meteo sammelt die Ergebnisse dieser Modelle und stellt sie kostenlos bereit. Weather4Lox holt sich die Werte für Deinen Standort und gibt sie an den Miniserver weiter.
+
+Zwei Eigenschaften unterscheiden die Modelle:
+
+  * **Auflösung:** Wie groß ist ein Gitterkästchen? Ein Modell mit 2 km Kästchen sieht Gewitter, Berge und Täler genauer als eines mit 25 km.
+  * **Reichweite:** Wie weit schaut das Modell in die Zukunft? Sehr genaue Modelle rechnen oft nur 1 bis 2 Tage, grobe Modelle dafür bis zu zwei Wochen.
+
+Kein Modell ist überall das beste. Deshalb gibt es die Auswahl "Beste Auswahl".
+
+==== "Beste Auswahl" (best_match) ====
+
+Das ist die Standardeinstellung und für fast alle Nutzer die richtige Wahl. Open-Meteo nennt sie intern ''best_match''.
+
+So arbeitet sie laut Open-Meteo:
+
+  * Als Grundlage dienen immer die drei weltweiten Modelle **DWD ICON**, **NOAA GFS** und **ECMWF IFS**.
+  * Je nach Standort kommt ein hochauflösendes regionales Modell dazu, z.B. für Mitteleuropa ICON-D2 und ICON-EU, für Frankreich AROME, für Großbritannien das UK-Modell des Met Office.
+  * Für jede Größe (Temperatur, Regen, Wind ...) und jede Stunde gilt: Das **genaueste Modell hat Vorrang**. Liefert es nichts mehr, weil seine Reichweite zu Ende ist oder der Ort außerhalb seines Gebiets liegt, springt das nächstgröbere Modell ein, mit weichem Übergang.
+  * Die Regenwahrscheinlichkeit wird immer aus Ensemble-Rechnungen (viele Rechenläufe mit leicht verschiedenen Startwerten) von GFS, ICON und ECMWF abgeleitet.
+
+Praktisch heißt das für Dich: Heute und morgen sind die Werte sehr fein, in einer Woche etwas gröber, aber lückenlos.
+
+==== Die Modelle in der Auswahlliste ====
+
+^ Auswahl ^ Anbieter, Herkunft ^ Auflösung ^ Reichweite ^ Gebiet ^
+| Beste Auswahl | Open-Meteo, mischt die Modelle automatisch | je nach Ort 1 bis 25 km | ca. 7 bis 16 Tage | weltweit |
+| ECMWF IFS (9 km) | Europäisches Zentrum für mittelfristige Wettervorhersage | 9 km | 15 Tage | weltweit |
+| ECMWF IFS (25 km) | wie oben, gröbere Frei-Version | 25 km | 15 Tage | weltweit |
+| DWD ICON | Deutscher Wetterdienst, kombiniert ICON-D2, ICON-EU und ICON global | 2 bis 13 km | 7,5 Tage | weltweit, am genauesten in Mitteleuropa |
+| DWD ICON-D2 | Deutscher Wetterdienst | 2 km | 2 Tage (48 Stunden) | Mitteleuropa |
+| MeteoSwiss ICON-CH2 | MeteoSchweiz | 2 km | 5 Tage (120 Stunden) | Schweiz und Umgebung |
+| MeteoSwiss ICON-CH1 | MeteoSchweiz | 1 km | gut 1 Tag (33 Stunden) | Schweiz und Umgebung |
+| GeoSphere Austria | GeoSphere Austria (C-LAEF) plus ECMWF ab Tag 3 | 1 km, danach 9 km | 15 Tage | Österreich und Alpenraum |
+| GeoSphere C-LAEF | GeoSphere Austria | 1 km | ca. 2,5 Tage | Österreich und Alpenraum |
+| Météo-France | Französischer Wetterdienst (AROME, ARPEGE) | 1,5 bis 25 km | 2 bis 4 Tage | Frankreich, Europa, weltweit |
+| UK Met Office | Britischer Wetterdienst | 2 km (UK), 10 km global | 2 Tage (UK), 7 Tage global | Großbritannien und Irland, weltweit |
+| KNMI | Niederländischer Wetterdienst (HARMONIE) | 2 bis 5,5 km | 2,5 Tage, danach ECMWF | Niederlande, Belgien, Nordwest- und Nordeuropa |
+| DMI | Dänischer Wetterdienst (HARMONIE) | 2 km | 2,5 Tage, danach ECMWF | Nord- und Mitteleuropa bis Island |
+| NOAA GFS | US-Wetterdienst | 13 km | 16 Tage | weltweit |
+
+Die Zahlen stammen aus den jeweiligen Seiten der Open-Meteo-Dokumentation. Wo ein Modell nur "seamless" (nahtlos) heißt, hängt Open-Meteo bei Bedarf das nächstgröbere Modell desselben Anbieters an.
+
+==== Was passiert bei Kurzfrist-Modellen? ====
+
+Hochauflösende Modelle wie ICON-D2 (2 Tage), ICON-CH1 (gut 1 Tag) oder C-LAEF (2,5 Tage) rechnen nicht weiter. Für spätere Stunden und Tage hätte der Miniserver sonst leere Werte.
+
+Weather4Lox löst das so:
+
+  - Das gewählte Modell wird abgefragt.
+  - Zusätzlich wird "Beste Auswahl" abgefragt.
+  - **Nur die Lücken** des gewählten Modells werden mit den Werten aus "Beste Auswahl" gefüllt. Was das gewählte Modell liefert, bleibt unverändert.
+  - Liefert das gewählte Modell für Deinen Standort gar nichts (Ort außerhalb des Modellgebiets), schreibt Weather4Lox eine Warnung ins Log und nimmt komplett "Beste Auswahl".
+
+Folge: Die ersten Stunden stammen aus dem genauen Regionalmodell, der Rest aus "Beste Auswahl". An der Übergangsstelle kann sich ein Wert etwas sprunghaft ändern, weil zwei verschiedene Modelle gerechnet haben.
+
+==== Empfehlung ====
+
+^ Land ^ Empfehlung ^
+| Deutschland | **Beste Auswahl.** Sie nutzt dort schon ICON-D2 und ICON-EU. Alternativ DWD ICON, wenn Du bewusst nur den Deutschen Wetterdienst nutzen willst. |
+| Österreich | **Beste Auswahl** oder **GeoSphere Austria** (1-km-Modell, danach ECMWF). Wer die Werte der österreichischen Wetterdienste bevorzugt, nimmt GeoSphere Austria. |
+| Schweiz | **Beste Auswahl** oder **MeteoSwiss ICON-CH2** (2 km, 5 Tage, danach automatisch aufgefüllt). ICON-CH1 ist sehr fein, reicht aber nur gut einen Tag. |
+| Übrige Länder | **Beste Auswahl.** Nur wählen, wenn Du ein bestimmtes Modell willst und es Deinen Ort abdeckt. |
+
+Im Zweifel: Beste Auswahl lassen. Die Empfehlungen für Österreich und die Schweiz sind eine Einschätzung auf Basis der Modellbeschreibungen, keine Messung der Genauigkeit.
+
+==== Warum fehlt "GeoSphere AROME"? ====
+
+Das frühere GeoSphere-Modell AROME Austria (2,5 km) hat GeoSphere im November 2026 eingestellt. Open-Meteo hat es deshalb am 04.11.2026 zuletzt aktualisiert, es liefert seitdem nur leere Werte. Weather4Lox bietet es darum nicht mehr an. Als Nachfolger gibt es bei Open-Meteo das Modell **C-LAEF** (1 km, ca. 2,5 Tage), in der Liste als "GeoSphere C-LAEF" und als "GeoSphere Austria" (mit ECMWF aufgefüllt bis 15 Tage).
+
+==== Quellen ====
+
+  * Open-Meteo, Weather Forecast API, Abschnitt "Best Match Model Selection": https://open-meteo.com/en/docs
+  * Modellseiten: https://open-meteo.com/en/docs/dwd-api, /meteoswiss-api, /ecmwf-api, /geosphere-austria-api, /meteofrance-api, /ukmo-api, /knmi-api, /dmi-api, /gfs-api
+  * Wetterdaten von Open-Meteo.com, Lizenz CC BY 4.0, kostenlos für nicht-kommerzielle Nutzung.
