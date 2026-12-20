@@ -21,6 +21,7 @@ my %expected = (
     wu                   => ['nearbyStation', 1],
     wu_pws               => ['nearbyStation', 1],
     openmeteo_airquality  => ['airQuality', 3],
+    openmeteo            => ['primary', 1],
     openweather          => ['primary', 3],
     weatherflow          => ['primary', 3],
     wetteronline         => ['primary', 3],

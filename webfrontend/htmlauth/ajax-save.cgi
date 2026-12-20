@@ -28,6 +28,7 @@ use LoxBerry::System;
 use LoxBerry::Web;
 use lib "$lbpbindir/lib";
 use Weather4Lox::LoxValues qw(selected_lox_values);
+use Weather4Lox::OpenMeteo qw(@MODELS);
 use Fcntl qw(:flock);
 
 my $cgi = CGI->new;
@@ -171,6 +172,25 @@ eval {
         );
     }
 
+    # Only models from the list in Weather4Lox::OpenMeteo are accepted
+    my $openmeteoModel = $R->{openmeteomodel} // '';
+    $openmeteoModel = 'best_match' unless grep { $_ eq $openmeteoModel } @MODELS;
+
+    if (!$apicheck_error && ( ( ($R->{getdata})         && ($R->{weatherservice}    // '') eq "openmeteo") ||
+                              ( ($R->{usealternatedfc}) && ($R->{weatherservicedfc} // '') eq "openmeteo") ||
+                              ( ($R->{usealternatehfc}) && ($R->{weatherservicehfc} // '') eq "openmeteo") ) ) {
+        push @checks, "\n" . $L{'SETTINGS.SAVING_CHECK_OPENMETEO'};
+        my $url      = "https://api.open-meteo.com/v1/forecast";
+        my ($omLat)  = ($central_lat  // '') =~ /^(-?\d+(?:\.\d+)?)$/;
+        my ($omLong) = ($central_long // '') =~ /^(-?\d+(?:\.\d+)?)$/;
+        my $queryURL = "$url?latitude=" . ($omLat // '') . "&longitude=" . ($omLong // '')
+                     . "&current=weather_code&models=$openmeteoModel";
+        push @checks, " - Checking Open-Meteo API: $queryURL";
+
+        # Verify API call and check if response contains expected 'current' element
+        ($response, $apicheck_error) = verifyApiCall(url => $queryURL, path => ['current', 'time']);
+    }
+
     if (!$apicheck_error && ($R->{wugrabber} // '') ne '' && ($R->{wugrabber} // '') ne '0') {
         push @checks, "\n" . $L{'SETTINGS.SAVING_CHECK_WUNDERGROUND'};
         my $url       = "https://api.weather.com/v2/pws/observations/current";
@@ -220,6 +240,8 @@ eval {
     $cfg->param("WTTRIN.STATIONID", $R->{wttrinstationid} // "");
 
     $cfg->param("WETTERONLINE.STATIONID", $R->{wetteronlinestationid} // "");
+
+    $cfg->param("OPENMETEO.MODEL", $openmeteoModel);
     $cfg->param("WETTERONLINE.APIKEY", "av=2&mv=13&c=d2ViOmFxcnhwWDR3ZWJDSlRuWeb=");
 
     $cfg->param("FOSHK.SERVER", $R->{foshkserver} // "");

@@ -28,6 +28,7 @@ use LoxBerry::Web;
 use Encode qw(encode);
 use lib "$lbpbindir/lib";
 use Weather4Lox::Languages qw(discover_languages);
+use Weather4Lox::OpenMeteo qw(@MODELS);
 use Weather4Lox::LoxValues qw(DEFAULT_LOX_PREFIX lox_value_names selected_lox_values);
 
 use strict;
@@ -252,13 +253,14 @@ if ($form eq "1" || !$form) {
     # Weather Service
     $template->param("CURRENT_WEATHERSERVICE", $cfg->param("SERVER.WEATHERSERVICE"));
 
-    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', );
+    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', );
     %labels = (
         'visualcrossing' => 'Visual Crossing',
         'openweather' => 'OpenWeatherMap',
         'wttrin' => 'wttr.in',
         'wetteronline' => 'WetterOnline',
         'weatherflow' => 'Weatherflow',
+        'openmeteo' => 'Open-Meteo',
     );
     my $wservice = $cgi->popup_menu(
         -name    => 'weatherservice',
@@ -288,13 +290,14 @@ if ($form eq "1" || !$form) {
     # DFC Weather Service
     $template->param("CURRENT_WEATHERSERVICEDFC", $cfg->param("SERVER.WEATHERSERVICEDFC"));
 
-    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', );
+    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', );
     %labels = (
         'visualcrossing' => 'Visual Crossing',
         'openweather' => 'OpenWeatherMap',
         'wttrin' => 'wttr.in',
         'wetteronline' => 'WetterOnline',
         'weatherflow' => 'Weatherflow',
+        'openmeteo' => 'Open-Meteo',
     );
     my $wservicedfc = $cgi->popup_menu(
         -name    => 'weatherservicedfc',
@@ -323,13 +326,14 @@ if ($form eq "1" || !$form) {
     # HFC Weather Service
     $template->param("CURRENT_WEATHERSERVICEHFC", $cfg->param("SERVER.WEATHERSERVICEHFC"));
 
-    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', );
+    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', );
     %labels = (
         'visualcrossing' => 'Visual Crossing',
         'openweather' => 'OpenWeatherMap',
         'wttrin' => 'wttr.in',
         'wetteronline' => 'WetterOnline',
         'weatherflow' => 'Weatherflow',
+        'openmeteo' => 'Open-Meteo',
     );
     my $wservicehfc = $cgi->popup_menu(
         -name    => 'weatherservicehfc',
@@ -877,6 +881,28 @@ if ($form eq "1" || !$form) {
         -default => $cfg->param('WTTRIN.LANG'),
     );
     $template->param( WTTRINLANG => $wttrinweatherlang );
+
+    # Open-Meteo forecast model
+    my %openmeteoModelLabels = (
+        'best_match'           => $L{'SETTINGS.LABEL_OPENMETEO_BESTMATCH'},
+        'ecmwf_ifs025'         => 'ECMWF IFS (25 km)',
+        'icon_seamless'        => 'DWD ICON',
+        'icon_d2'              => 'DWD ICON-D2 (2 km, ~2 days)',
+        'meteoswiss_icon_ch1'  => 'MeteoSwiss ICON-CH1 (1 km, ~33 h)',
+        'meteofrance_seamless' => 'Meteo-France',
+        'ukmo_seamless'        => 'UK Met Office',
+        'knmi_seamless'        => 'KNMI',
+        'dmi_seamless'         => 'DMI',
+        'gfs_seamless'         => 'NOAA GFS',
+    );
+    my $openmeteoModel = $cgi->popup_menu(
+        -name    => 'openmeteomodel',
+        -id      => 'openmeteomodel',
+        -values  => \@MODELS,
+        -labels  => { map { $_ => ($openmeteoModelLabels{$_} // $_) } @MODELS },
+        -default => $cfg->param('OPENMETEO.MODEL') || 'best_match',
+    );
+    $template->param( OPENMETEOMODEL => $openmeteoModel );
 
     # Central language selector (used by all services)
     @values = ('cs', 'de', 'en', 'da', 'el', 'es', 'fa', 'fr', 'hi', 'hu', 'id', 'it', 'lt', 'nl', 'pl', 'ro', 'ru', 'th', 'tr', 'uk', 'vi');
