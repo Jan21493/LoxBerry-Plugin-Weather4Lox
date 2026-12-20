@@ -10,7 +10,9 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    container: debian:bookworm
+    # The tests run in a Debian container, not on the Ubuntu runner itself.
+    # LoxBerry 4 is based on DietPi with Debian Trixie.
+    container: debian:trixie
     steps:
       - name: Install dependencies
         run: |
@@ -19,7 +21,7 @@ jobs:
             perl libconfig-simple-perl libarchive-zip-perl libhtml-template-perl \
             libcgi-pm-perl libjson-perl libjson-xs-perl libdatetime-perl \
             libdatetime-format-iso8601-perl libwww-perl liburi-perl \
-            libfile-homedir-perl libhtml-parser-perl \
+            libfile-homedir-perl libhtml-parser-perl tzdata \
             python3 nodejs
 
       - uses: actions/checkout@v4
