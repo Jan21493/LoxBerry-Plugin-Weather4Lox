@@ -154,6 +154,30 @@ subtest 'hourly forecast' => sub {
     ok(!grep({ !$w4lCodes{ $_->{weatherCode}{weather4lox} } } @$hours), 'all hours have known W4L codes');
 };
 
+subtest 'hourly precipitation covers H..H+1 like the other grabbers' => sub {
+    # Open-Meteo sums precipitation over the PRECEDING hour; Weather4Lox hour
+    # H means H..H+1, so hour H takes the value Open-Meteo reports at H+1.
+    my $hours = hourly_data($res, %opt);
+    my %index;
+    my $times = $res->{hourly}{time};
+    $index{ $times->[$_] } = $_ for 0 .. $#$times;
+    my ($checked, $codes) = (0, 0);
+    for my $entry (@$hours) {
+        my $i = $index{ $entry->{time}{epoch} };
+        last if $i + 1 > $#$times;
+        my $next = $res->{hourly}{precipitation}[ $i + 1 ];
+        is($entry->{precipitation}{rainHigh}, sprintf('%.1f', $next) + 0, "hour $entry->{hour}: precipitation of the next entry")
+            if $checked < 5;
+        is($entry->{precipitation}{probability}, $res->{hourly}{precipitation_probability}[ $i + 1 ],
+           "hour $entry->{hour}: probability of the next entry") if $checked < 5;
+        $checked++;
+    }
+    ok($checked > 20, "checked $checked hours");
+    my $last = $hours->[-1];
+    is($last->{precipitation}{rainHigh}, undef, 'last hour has no following entry, so no precipitation value');
+    ok(defined $last->{weatherCode}{weather4lox}, 'last hour keeps a weather code');
+};
+
 subtest 'output has the keys of the other grabbers' => sub {
     my %out = (
         current        => current_data($res, %opt),

@@ -433,6 +433,12 @@ sub hourly_data {
         next if $epoch <= $now;
         my $isNight    = (defined _at($h, 'is_day', $i) && !_at($h, 'is_day', $i)) ? 1 : undef;
         my $cloudCover = _num('%.0f', _at($h, 'cloud_cover', $i));
+        # In Weather4Lox hour H means H..H+1 (like the daily values, which
+        # cover their own day). Open-Meteo reports precipitation, its
+        # probability and the precipitation part of weather_code for the
+        # PRECEDING hour, so these come from the next entry (H+1 = H..H+1).
+        # https://open-meteo.com/en/docs ("Preceding hour sum/probability")
+        my $n = $i + 1;
         push @hours, {
             hour        => $hour++,
             time        => { datetime => _iso($epoch, $tz), epoch => $epoch },
@@ -451,14 +457,18 @@ sub hourly_data {
             solarRadiation => _num('%.1f', _at($h, 'shortwave_radiation', $i)),
             uvIndex        => _num('%.1f', _at($h, 'uv_index', $i)),
             precipitation  => {
-                probability => _num('%.0f', _at($h, 'precipitation_probability', $i)),
-                rainHigh    => _num('%.1f', _at($h, 'precipitation', $i)),
-                snowHigh    => _num('%.1f', _at($h, 'snowfall', $i)),
+                probability => _num('%.0f', _at($h, 'precipitation_probability', $n)),
+                rainHigh    => _num('%.1f', _at($h, 'precipitation', $n)),
+                snowHigh    => _num('%.1f', _at($h, 'snowfall', $n)),
                 duration    => undef,
-                type        => _type((_at($h, 'rain', $i) // 0) + (_at($h, 'showers', $i) // 0),
-                                     _at($h, 'snowfall', $i)),
+                type        => _type((_at($h, 'rain', $n) // 0) + (_at($h, 'showers', $n) // 0),
+                                     _at($h, 'snowfall', $n)),
             },
-            weatherCode => _weather_code(_at($h, 'weather_code', $i), $cloudCover, $isNight, \%opt),
+            # weather code of H..H+1 (precipitation part), refined with the
+            # cloud cover at the end of that hour
+            weatherCode => _weather_code(_at($h, 'weather_code', $n) // _at($h, 'weather_code', $i),
+                                         _num('%.0f', _at($h, 'cloud_cover', $n)) // $cloudCover,
+                                         $isNight, \%opt),
             cloudCover  => $cloudCover,
             isNight     => $isNight,
         };
