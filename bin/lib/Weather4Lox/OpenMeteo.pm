@@ -29,9 +29,11 @@ our @EXPORT_OK = qw(
 # 2026-11-04 because GeoSphere retired nwp-v1-1h-2500m, every value is null.
 our @MODELS = qw(
     best_match
+    ecmwf_ifs
     ecmwf_ifs025
     icon_seamless
     icon_d2
+    meteoswiss_icon_ch2
     meteoswiss_icon_ch1
     meteofrance_seamless
     ukmo_seamless

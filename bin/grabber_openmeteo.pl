@@ -144,6 +144,8 @@ if ($model ne 'best_match') {
 	} elsif ($empty) {
 		LOGCRIT "Model $model returned no data for this location and best_match could not be fetched.";
 		exit 2;
+	} else {
+		LOGWARN "best_match could not be fetched, values missing in model $model (later hours and days) stay empty.";
 	}
 }
 

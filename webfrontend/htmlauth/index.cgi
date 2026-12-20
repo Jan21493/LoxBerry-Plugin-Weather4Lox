@@ -885,11 +885,13 @@ if ($form eq "1" || !$form) {
     # Open-Meteo forecast model
     my %openmeteoModelLabels = (
         'best_match'           => $L{'SETTINGS.LABEL_OPENMETEO_BESTMATCH'},
-        'ecmwf_ifs025'         => 'ECMWF IFS (25 km)',
+        'ecmwf_ifs'            => 'ECMWF IFS (9 km, 15 days)',
+        'ecmwf_ifs025'         => 'ECMWF IFS (25 km, 15 days)',
         'icon_seamless'        => 'DWD ICON',
         'icon_d2'              => 'DWD ICON-D2 (2 km, ~2 days)',
+        'meteoswiss_icon_ch2'  => 'MeteoSwiss ICON-CH2 (2 km, ~5 days)',
         'meteoswiss_icon_ch1'  => 'MeteoSwiss ICON-CH1 (1 km, ~33 h)',
-        'meteofrance_seamless' => 'Meteo-France',
+        'meteofrance_seamless' => 'Meteo-France (~4 days)',
         'ukmo_seamless'        => 'UK Met Office',
         'knmi_seamless'        => 'KNMI',
         'dmi_seamless'         => 'DMI',
