@@ -32,4 +32,5 @@ jobs:
           prove -v $(ls tests/*.t | grep -v -e log_rotation.t -e wttrin_isnight.t -e datatoloxone_output.t)
 
       - name: Python tests
+        if: ${{ !cancelled() }}
         run: python3 -m unittest discover -v -s tests -p 'test_*.py'
