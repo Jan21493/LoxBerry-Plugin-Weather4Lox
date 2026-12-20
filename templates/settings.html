@@ -680,6 +680,31 @@
                                                 </table>
                                             </div>
 
+                                            <div data-role="collapsible" data-collapsed="true" class="service-collapsible" id="section-openmeteo" data-content-theme="true" data-collapsed-icon="carat-d" data-expanded-icon="carat-u" data-iconpos="right" class="ui-collapsible ui-collapsible-inset ui-corner-all ui-collapsible-themed-content ui-collapsible-collapsed">
+                                                <h2><img src="/plugins/<TMPL_VAR LBPPLUGINDIR>/images/openmeteo.svg" style="height:1.2em;vertical-align:middle;margin-right:8px"><TMPL_VAR SETTINGS.LABEL_OPENMETEO_SETTINGS></h2>
+                                                <table class="formtable" border="0" width="100%" cellpadding="10">
+                                                    <tr>
+                                                        <td colspan=4>
+                                                            <font size="-1"><i><TMPL_VAR SETTINGS.HINT_OPENMETEO_DESC></i></font>
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td width="25%">
+                                                            <label id="labelopenmeteomodel" for="openmeteomodel"><TMPL_VAR SETTINGS.LABEL_OPENMETEO_MODEL></label>
+                                                        </td>
+                                                        <td width="50%">
+                                                            <TMPL_VAR OPENMETEOMODEL>
+                                                        </td>
+                                                        <td width="5%">
+                                                            &nbsp;
+                                                        </td>
+                                                        <td width="20%">
+                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_OPENMETEO_MODEL></font>
+                                                        </td>
+                                                    </tr>
+                                                </table>
+                                            </div>
+
                                             <div data-role="collapsible" data-collapsed="true" class="service-collapsible" id="section-weatherflow" data-content-theme="true" data-collapsed-icon="carat-d" data-expanded-icon="carat-u" data-iconpos="right" class="ui-collapsible ui-collapsible-inset ui-corner-all ui-collapsible-themed-content ui-collapsible-collapsed">
                                                 <h2><img src="/plugins/<TMPL_VAR LBPPLUGINDIR>/images/weatherflow.svg" style="height:1.2em;vertical-align:middle;margin-right:8px"><TMPL_VAR SETTINGS.LABEL_WEATHERFLOW_SETTINGS></h2>
                                                 <table class="formtable" border="0" width="100%" cellpadding="10">
@@ -981,7 +1006,8 @@
         openweather:    ['#openweatherapikey'],
         wttrin:         ['#wttrinstationid'],
         wetteronline:   ['#wetteronlinestationid'],
-        weatherflow:    ['#weatherflowapikey', '#weatherflowstationid']
+        weatherflow:    ['#weatherflowapikey', '#weatherflowstationid'],
+        openmeteo:      []
     };
 
     var uiToggleMap = [

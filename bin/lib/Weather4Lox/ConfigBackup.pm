@@ -97,11 +97,13 @@ sub validate_config {
         } elsif ($key eq 'SERVER.MSNO') {
             die "Invalid Miniserver number\n" unless $value =~ /^\d{1,5}$/;
         } elsif ($key =~ /^SERVER\.WEATHERSERVICE(?:HFC|DFC|OBS)?$/) {
-            die "Invalid weather service\n" unless $value =~ /^(?:visualcrossing|openweather|wttrin|wetteronline|weatherflow)?$/;
+            die "Invalid weather service\n" unless $value =~ /^(?:visualcrossing|openweather|wttrin|wetteronline|weatherflow|openmeteo)?$/;
         } elsif ($key =~ /^(?:SERVER|OPENMETEOAIRQUALITY|WEATHERFLOW)\.COORD(LAT|LONG)$/) {
             my $limit = $1 eq 'LAT' ? 90 : 180;
             die "Invalid coordinates: $key\n" unless $value eq ''
                 || ($value =~ /^-?\d+(?:\.\d+)?$/ && abs($value) <= $limit);
+        } elsif ($key eq 'OPENMETEO.MODEL') {
+            die "Invalid Open-Meteo model\n" unless $value =~ /^(?:[a-z0-9_]+)?$/;
         } elsif ($key =~ /^WEB\.(?:THEME|ICONSET|LANG)$/) {
             die "Invalid website setting: $key\n" unless $value =~ /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
         } elsif ($key eq 'WEB.MODE') {

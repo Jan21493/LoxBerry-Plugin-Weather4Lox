@@ -75,6 +75,15 @@ and the grabber requests `https://wttr.in/50.84,7.01?lang=...&M&3&format=j1`.
 Run `prove -v tests/wttrin_stationid_template.t` with `Config::Simple` and
 `HTML::Template` installed to check configuration parsing, display, and URL construction.
 
+The Open-Meteo grabber (`grabber_openmeteo.pl`) needs no API key and uses the
+location coordinates. The forecast model is saved as `MODEL` in `[OPENMETEO]`
+(default `best_match`); only the models listed in `Weather4Lox::OpenMeteo` are
+accepted. Short-range models such as `icon_d2` (about 2 days) leave later hours
+and days empty; the grabber then requests `best_match` as well and fills the
+missing values from it. WMO weather codes are mapped to Loxone and Weather4Lox
+codes in `bin/lib/Weather4Lox/OpenMeteo.pm`. Run `prove -v tests/openmeteo.t`
+to check the mapping and conversion with recorded API responses, without LoxBerry.
+
 `weatherdata.html` uses UTF-8 and HTML-escapes text values while retaining the
 `name@value<br>` layout. Localized weather descriptions, wind directions,
 calendar names, and location names are encoded once at output; MQTT, UDP, and
