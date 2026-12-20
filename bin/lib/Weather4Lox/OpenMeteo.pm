@@ -27,6 +27,8 @@ our @EXPORT_OK = qw(
 # grabber fills them from best_match (see fill_missing).
 # geosphere_arome_austria is not listed: Open-Meteo has not updated it since
 # 2026-11-04 because GeoSphere retired nwp-v1-1h-2500m, every value is null.
+# Its successor is geosphere_claef_austria (C-LAEF, 1 km, ~2.5 days); the
+# geosphere_seamless model adds ECMWF IFS after that and covers the whole period.
 our @MODELS = qw(
     best_match
     ecmwf_ifs
@@ -38,6 +40,8 @@ our @MODELS = qw(
     meteofrance_seamless
     ukmo_seamless
     knmi_seamless
+    geosphere_seamless
+    geosphere_claef_austria
     dmi_seamless
     gfs_seamless
 );

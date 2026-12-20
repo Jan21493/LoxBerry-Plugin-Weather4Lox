@@ -894,6 +894,8 @@ if ($form eq "1" || !$form) {
         'meteofrance_seamless' => 'Meteo-France (~4 days)',
         'ukmo_seamless'        => 'UK Met Office',
         'knmi_seamless'        => 'KNMI',
+        'geosphere_seamless'   => 'GeoSphere Austria (C-LAEF 1 km + ECMWF)',
+        'geosphere_claef_austria' => 'GeoSphere C-LAEF (1 km, ~2.5 days, Austria)',
         'dmi_seamless'         => 'DMI',
         'gfs_seamless'         => 'NOAA GFS',
     );
