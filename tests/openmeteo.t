@@ -178,6 +178,35 @@ subtest 'hourly precipitation covers H..H+1 like the other grabbers' => sub {
     ok(defined $last->{weatherCode}{weather4lox}, 'last hour keeps a weather code');
 };
 
+subtest 'hourly gusts, radiation and UV index cover H..H+1, instant values stay at H' => sub {
+    # Open-Meteo: wind_gusts_10m is the maximum, shortwave_radiation and
+    # uv_index the mean of the PRECEDING hour; temperature, wind speed and
+    # cloud cover are instantaneous.
+    my $hours = hourly_data($res, %opt);
+    my $h = $res->{hourly};
+    my %index;
+    $index{ $h->{time}[$_] } = $_ for 0 .. $#{ $h->{time} };
+    my $checked = 0;
+    for my $entry (@$hours) {
+        my $i = $index{ $entry->{time}{epoch} };
+        last if $i + 1 > $#{ $h->{time} };
+        my $n = $i + 1;
+        my $want = sub { my ($fmt, $key, $j) = @_; defined $h->{$key}[$j] ? sprintf($fmt, $h->{$key}[$j]) + 0 : undef };
+        is($entry->{wind}{gust},         $want->('%.1f', 'wind_gusts_10m', $n),      "hour $entry->{hour}: gust of the next entry");
+        is($entry->{solarRadiation},     $want->('%.1f', 'shortwave_radiation', $n), "hour $entry->{hour}: radiation of the next entry");
+        is($entry->{uvIndex},            $want->('%.1f', 'uv_index', $n),            "hour $entry->{hour}: UV index of the next entry");
+        is($entry->{wind}{speed},        $want->('%.1f', 'wind_speed_10m', $i),      "hour $entry->{hour}: wind speed stays at H");
+        is($entry->{temperature}{air},   $want->('%.1f', 'temperature_2m', $i),      "hour $entry->{hour}: temperature stays at H");
+        is($entry->{cloudCover},         $want->('%.0f', 'cloud_cover', $i),         "hour $entry->{hour}: cloud cover stays at H");
+        last if ++$checked >= 30;
+    }
+    ok($checked >= 30, "checked $checked hours");
+    my $last = $hours->[-1];
+    is($last->{solarRadiation}, undef, 'last hour has no following entry, so no radiation value');
+    is($last->{wind}{gust}, undef, 'last hour has no following entry, so no gust value');
+    ok(defined $last->{wind}{speed}, 'last hour keeps its instantaneous wind speed');
+};
+
 subtest 'output has the keys of the other grabbers' => sub {
     my %out = (
         current        => current_data($res, %opt),

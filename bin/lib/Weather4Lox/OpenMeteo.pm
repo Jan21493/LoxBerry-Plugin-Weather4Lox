@@ -435,9 +435,11 @@ sub hourly_data {
         my $cloudCover = _num('%.0f', _at($h, 'cloud_cover', $i));
         # In Weather4Lox hour H means H..H+1 (like the daily values, which
         # cover their own day). Open-Meteo reports precipitation, its
-        # probability and the precipitation part of weather_code for the
-        # PRECEDING hour, so these come from the next entry (H+1 = H..H+1).
-        # https://open-meteo.com/en/docs ("Preceding hour sum/probability")
+        # probability, the precipitation part of weather_code, the gusts
+        # (maximum), the radiation and the UV index (mean) for the PRECEDING
+        # hour, so these come from the next entry (H+1 = H..H+1). Temperature,
+        # wind speed, cloud cover etc. are instantaneous values and stay at H.
+        # https://open-meteo.com/en/docs ("Preceding hour sum/probability/max/mean")
         my $n = $i + 1;
         push @hours, {
             hour        => $hour++,
@@ -450,12 +452,12 @@ sub hourly_data {
             },
             humidity       => _num('%.0f', _at($h, 'relative_humidity_2m', $i)),
             wind           => _wind(_at($h, 'wind_direction_10m', $i), _at($h, 'wind_speed_10m', $i),
-                                    _at($h, 'wind_gusts_10m', $i), \%opt),
+                                    _at($h, 'wind_gusts_10m', $n), \%opt),
             pressure       => _num('%.0f', _at($h, 'pressure_msl', $i)),
             dewpoint       => _num('%.1f', _at($h, 'dew_point_2m', $i)),
             visibility     => _num('%.2f', _at($h, 'visibility', $i), 0.001),
-            solarRadiation => _num('%.1f', _at($h, 'shortwave_radiation', $i)),
-            uvIndex        => _num('%.1f', _at($h, 'uv_index', $i)),
+            solarRadiation => _num('%.1f', _at($h, 'shortwave_radiation', $n)),
+            uvIndex        => _num('%.1f', _at($h, 'uv_index', $n)),
             precipitation  => {
                 probability => _num('%.0f', _at($h, 'precipitation_probability', $n)),
                 rainHigh    => _num('%.1f', _at($h, 'precipitation', $n)),
