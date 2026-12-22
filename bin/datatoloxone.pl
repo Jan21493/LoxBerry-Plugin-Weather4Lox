@@ -1235,6 +1235,10 @@ sub mqttconnect
     LOGINF "Publishing " . $topic . "/plugin/lastupdate_epoche" . " " . time();
     $mqtt->retain($topic . "/plugin/lastupdate_epoche", time());
 
+    # Read the answer of the broker. If it is still unread when this script ends, the system resets
+    # the connection and the values that were sent last can get lost.
+    eval { $mqtt->tick(1) };
+
     return();
 
 };
