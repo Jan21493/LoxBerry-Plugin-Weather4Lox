@@ -111,8 +111,9 @@ my $jsonDecoder = JSON::XS->new->utf8->boolean_values(JSON::PP::false, JSON::PP:
 my $langData = readJsonFile("$lbhomedir/webfrontend/html/plugins/$lbpplugindir", "lang-$lang", $jsonDecoder)
             // readJsonFile("$lbhomedir/webfrontend/html/plugins/$lbpplugindir", "lang-en", $jsonDecoder)
             // {};
-my %descriptions = map { $_ => encode_utf8($langData->{weather_descriptions}{$_}) }
-                   keys %{ $langData->{weather_descriptions} // {} };
+# Character strings: writeJsonFile() encodes to UTF-8 itself, an encode_utf8()
+# here would encode them twice (umlauts garbled in the themes)
+my %descriptions = %{ $langData->{weather_descriptions} // {} };
 
 ##########################################################################
 # Fetch data

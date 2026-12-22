@@ -709,9 +709,9 @@ if ( $current ) {
         if ($w4lCode eq "clear") {
             my $descKey = 'clear_' . ($isNight ? 'night' : 'day');
             my $descEnglish = ($isNight ? 'Clear' : 'Sunny');
-            $weatherCode{description} = encode_utf8($langData->{weather_descriptions}{$descKey} // $descEnglish);              # cur_we_des
+            $weatherCode{description} = $langData->{weather_descriptions}{$descKey} // $descEnglish;              # cur_we_des
         } else  {
-            $weatherCode{description} = encode_utf8($langData->{weather_descriptions}{$w4lCode} // 'No description');          # cur_we_des
+            $weatherCode{description} = $langData->{weather_descriptions}{$w4lCode} // 'No description';          # cur_we_des
         }
     }
 
@@ -803,9 +803,9 @@ if ( $daily ) {
         if ($lang ne 'de') {
             # Clear/Sunny is the only condition that varies based on day/night, so we handle it separately to get the description for 'day'
             if ($w4lCode eq "clear") {
-                $description = encode_utf8($langData->{weather_descriptions}{'clear_day'} // 'Sunny');
+                $description = $langData->{weather_descriptions}{'clear_day'} // 'Sunny';
             } else  {
-                $description = encode_utf8($langData->{weather_descriptions}{$w4lCode} // 'No description');
+                $description = $langData->{weather_descriptions}{$w4lCode} // 'No description';
             }
         }
 
@@ -1042,9 +1042,9 @@ if ( $hourly ) {
             if ($w4lCode eq "clear") {
                 my $descKey = 'clear_' . ($isNighttime ? 'night' : 'day');
                 my $descEnglish = ($isNighttime ? 'Clear' : 'Sunny');
-                $description = encode_utf8($langData->{weather_descriptions}{$descKey} // $descEnglish);
+                $description = $langData->{weather_descriptions}{$descKey} // $descEnglish;
             } else  {
-                $description = encode_utf8($langData->{weather_descriptions}{$w4lCode} // 'No description');
+                $description = $langData->{weather_descriptions}{$w4lCode} // 'No description';
             }
         }
 

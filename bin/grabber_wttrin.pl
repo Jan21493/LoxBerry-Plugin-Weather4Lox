@@ -308,7 +308,7 @@ if ( $current ) {
     # Override weather description for clear conditions based on day/night, because default description may not always reflect the time of day properly
     my $isNight = isNighttime($dtCurrent, \%sunTimes);
     if ($w4lCode eq "clear") {
-        $weatherCode{description} = encode_utf8($langData->{weather_descriptions}{'clear_' . ($isNight ? 'night' : 'day')} // ($isNight ? 'Clear' : 'Sunny'));
+        $weatherCode{description} = $langData->{weather_descriptions}{'clear_' . ($isNight ? 'night' : 'day')} // ($isNight ? 'Clear' : 'Sunny');
     } else  {
         my $wdes = $cur->{'lang_' . $lang}[0]{value};
         $wdes = $cur->{weatherDesc}[0]{value} if !$wdes;
@@ -679,7 +679,7 @@ if ( $hourly ) {
         # Override weather description for clear conditions based on day/night, because default description may not always reflect the time of day properly
         my $isNight = isNighttime($time{datetime}, \%sunTimes);
         if ($w4lCode eq "clear") {
-            $weatherCode{description} = encode_utf8($langData->{weather_descriptions}{'clear_' . ($isNight ? 'night' : 'day')} // ($isNight ? 'Clear' : 'Sunny'));
+            $weatherCode{description} = $langData->{weather_descriptions}{'clear_' . ($isNight ? 'night' : 'day')} // ($isNight ? 'Clear' : 'Sunny');
         } else  {
             $weatherCode{description} = $weatherdes;
         }
