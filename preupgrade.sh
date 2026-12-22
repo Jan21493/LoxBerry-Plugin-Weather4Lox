@@ -113,6 +113,9 @@ LIVE_DATA_FILES=(
     "current.json"
     "dailyforecast.json"
     "hourlyforecast.json"
+    "hourlyobservations.json"
+    "dailyobservations.json"
+    "observations_state.json"
     "webpage.html"
     "webpage.map.html"
     "webpage.dfc.html"
@@ -225,6 +228,10 @@ backup_frontend_files() {
 echo "<INFO> Backing up pollen settings"
 backup_frontend_files "/tmp/${ARGV1}_upgrade/settings" \
     "$ARGV5/webfrontend/html/plugins/$ARGV3/w4l-settings.json"
+
+echo "<INFO> Backing up recorded observations"
+backup_frontend_files "/tmp/${ARGV1}_upgrade/data" \
+    "$ARGV5/data/plugins/$ARGV3/observations.db"
 
 echo "<INFO> Backing up new-style themes and language files"
 backup_frontend_files "/tmp/${ARGV1}_upgrade/webthemes" \

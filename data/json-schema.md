@@ -443,6 +443,35 @@ Same structure as `current.wind`:
 
 ---
 
+## hourlyobservations.json and dailyobservations.json
+
+Values of the last hours and days. `bin/observations.pl` writes them after every
+run of `fetch.pl` if `RECORDOBS=1` is set in `[SERVER]`. The entries have the
+structure of the hourly and daily forecast with these differences:
+
+| Field | File | Description |
+|---|---|---|
+| `hour` | hourly | 0 = running hour, 1 = last complete hour, ... up to 72. Hours without data are left out |
+| `source` | hourly | `"measured"` (recorded from `current.json`) or `"model"` (Open-Meteo, for hours without a recording) |
+| `samples` | hourly | Number of recorded values in this hour |
+| `temperature.min`, `temperature.max` | hourly | Lowest and highest temperature of the hour, `air` is the mean |
+| `day` | daily | 0 = today up to now, 1 = yesterday, ... up to 31 |
+| `hours`, `modelHours` | daily | Hours with data, and how many of them come from the weather model |
+| `temperature.avg` | daily | Mean temperature |
+| `solarEnergy` | daily | Radiation in kWh/m2 |
+
+`precipitation.rainHigh` and `snowHigh` are the amounts of the hour or day.
+They are calculated from the increase of `rainToday` and `snowToday`, or from the
+mean of `rain1hr` and `snow1hr` if a service has no daily amount.
+
+The hours are stored in the SQLite table `hours` in `observations.db` in the data
+folder of the plugin (31 days). `datatoloxone.pl` sends the summaries `lxhN` (running
+hour and the N hours before) and `lxdN` (last N complete days, without today):
+`prec`, `snow`, `sr` (Wh/m2), `ttmin`, `ttmax`, `ttmean`, `hours` (hours with data) and
+`model` (hours of them that are not measured).
+
+---
+
 ## Field Conventions
 
 - **camelCase** for all field names (e.g. `cloudCover`, `feelsLike`, `dirLabel`)

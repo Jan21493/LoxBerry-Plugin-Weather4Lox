@@ -272,6 +272,12 @@ if( !$cronjob || ( $cronjob && $own ) ) {
     }
 }
 
+# Record the current values for the last hours and days
+if ( $pcfg->param("SERVER.RECORDOBS") ) {
+    LOGINF "Starting script observations.pl $verbose_opt";
+    run_grabber("$lbpbindir/observations.pl $verbose_opt", "observations.pl");
+}
+
 # Data to Loxone
 LOGINF "Starting script datatoloxone.pl $verbose_opt $maskkeys_opt";
 run_grabber("$lbpbindir/datatoloxone.pl $verbose_opt  $maskkeys_opt", "datatoloxone.pl");
