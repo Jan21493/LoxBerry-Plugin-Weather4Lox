@@ -371,21 +371,35 @@ sub getTimeFromEpochFormatted {
 }
 
 ##########################################################################
-# Get a percentage value by calling getFormatted and multiplying the result by 100.
+# Get a percentage from a fraction (0..1). The value is multiplied by 100 first
+# and rounded afterwards, otherwise '%.1f' would turn 0.87 into 90.
 # Parameters:
-#   $fmt   - sprintf format used by getFormatted (e.g. '%.2f')
-#   $root  - root data structure (same as for getFormatted)
-#   @path  - path elements passed to getFormatted
+#   $fmt   - sprintf format for the percentage, e.g. '%.1f'
+#   $root  - root data structure
+#   @path  - path elements passed to getValue
 # Returns:
 #   numeric percentage (e.g. 46) or undef if value missing/invalid
 
 sub getPercentage {
     my ($fmt, $root, @path) = @_;
 
-    my $v = getFormatted($fmt, $root, @path);
-    return undef unless defined $v;
+    return getFormattedMultiplied($fmt, 100, $root, @path);
+}
 
-    return $v * 100;
+##########################################################################
+# Get the dew point (Magnus formula) for services that do not provide it
+# Parameters:
+#   $temp      - air temperature in °C
+#   $humidity  - relative humidity in %
+# Returns:
+#   dew point in °C, rounded to one decimal, or undef if a value is missing
+
+sub getDewpoint {
+    my ($temp, $humidity) = @_;
+    return undef unless defined $temp && defined $humidity && $humidity > 0;
+
+    my $gamma = log($humidity / 100) + 17.62 * $temp / (243.12 + $temp);
+    return sprintf('%.1f', 243.12 * $gamma / (17.62 - $gamma)) + 0;
 }
 
 ##########################################################################

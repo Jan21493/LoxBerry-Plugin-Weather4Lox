@@ -850,7 +850,7 @@ if ( $hourly ) {
                 probability   => getPercentage('%.1f', $resHour, 'pop'),                           # hfc<X>_pop       - probability of precipitation (%)
                 rainHigh      => getFormatted('%.1f', $resHour, 'rain', '1h'),                     # hfc<X>_prec      - precipitation (mm)
                 type          => getValue($resHour, 'weather', 0, 'main'),                         #                  - precipitation type
-                snowHigh      => getFormattedMultiplied('%.1f', 0.1, $resHour, 'snow'),            # hfc<X>_snow      - snow height (cm)
+                snowHigh      => getFormattedMultiplied('%.1f', 0.1, $resHour, 'snow', '1h'),      # hfc<X>_snow      - snow height (cm)
             },
             weatherCode => {
                 loxone       => $loxoneCode,                                                       # hfc<X>_we_code   - Loxone code
@@ -893,6 +893,8 @@ if ( $hourly ) {
         );
         my $lastHourlyData = $hourlyData; # to keep track of the last hourly data for interpolation
 
+        # Unlike the OneCall API this one nests its values (main.temp, wind.speed, clouds.all), gives rain and
+        # snow as the sum of 3 hours and has neither dew point nor UV index: https://openweathermap.org/forecast5
         # it is assumed, that the elements are ordered by time (ascending)
         for my $res3Hour (@{$res3Hourly->{list} // []}) {
 
@@ -933,7 +935,7 @@ if ( $hourly ) {
                 sub interpolate {
                     my ($lastValue, $nextValue, $step, $delta) = @_;
                     if (defined $lastValue && defined $nextValue) {
-                        return $lastValue + (($nextValue - $lastValue) / $delta * $step);
+                        return sprintf('%.1f', $lastValue + (($nextValue - $lastValue) / $delta * $step)) + 0;
                     } elsif (defined $lastValue) {
                         return $lastValue;
                     } elsif (defined $nextValue) {
@@ -942,6 +944,12 @@ if ( $hourly ) {
                         return undef;
                     }
                 }
+
+                # temperature and humidity are needed for the dew point as well, which this API does not provide
+                my $airTemp  = interpolate($lastHourlyData->{temperature}{air},
+                                   getFormatted('%.1f', $res3Hour, 'main', 'temp'), $step, $delta);
+                my $humidity = interpolate($lastHourlyData->{humidity},
+                                   getFormatted('%.1f', $res3Hour, 'main', 'humidity'), $step, $delta);
 
                 # Interpolate wind direction with special handling for circular nature of wind direction (0° and 360° are the same) 
                 my $lastWindDir = $lastHourlyData->{wind}{direction};
@@ -963,11 +971,9 @@ if ( $hourly ) {
                         epoch        => $dtEpoch,                                                          # hfc<X>_date       - UNIX timestamp
                     },
                     temperature => {
-                        air            => interpolate($lastHourlyData->{temperature}{air},
-                                            getFormatted('%.1f', $res3Hour, 'temp'),
-                                            $step, $delta),                                                # hfc<X>_tt         - hourly max temperature (°C)
+                        air            => $airTemp,                                                    # hfc<X>_tt         - hourly max temperature (°C)
                         feelsLike      => interpolate($lastHourlyData->{temperature}{feelsLike},
-                                            getFormatted('%.1f', $res3Hour, 'feels_like'),
+                                            getFormatted('%.1f', $res3Hour, 'main', 'feels_like'),
                                             $step, $delta),                                                # hfc<X>_tt_fl      - min feels-like temperature
                         heatIndex      => undef,                                                           # hfc<X>_hi         - heat index (not present), feel-like temperature considering humidity, only relevant for high temperatures
                         windChill      => undef,                                                           # hfc<X>_w_ch       - wind chill (not present), feel-like temperature considering wind, only relevant for low temperatures
@@ -976,23 +982,19 @@ if ( $hourly ) {
                         direction     => $interpolatedWindDir,                                             # hfc<X>_w_dir      - wind direction (degree)
                         cardinal      => getWindDirCardinal($interpolatedWindDir),                         #                   - cardinal and intercardinal directions, "N", "NE", "E", "SE", "S", "SW", "W", "NW" in english
                         speed         => interpolate($lastHourlyData->{wind}{speed},
-                                            getFormattedMultiplied('%.1f', 3.6, $res3Hour, 'wind_speed'),
+                                            getFormattedMultiplied('%.1f', 3.6, $res3Hour, 'wind', 'speed'),
                                             $step, $delta),                                                # hfc<X>_w_sp       - wind speed (km/h)
                         gust          => interpolate($lastHourlyData->{wind}{gust},
-                                            getFormattedMultiplied('%.1f', 3.6, $res3Hour, 'wind_gust'),
+                                            getFormattedMultiplied('%.1f', 3.6, $res3Hour, 'wind', 'gust'),
                                             $step, $delta),                                                # hfc<X>_w_gu       - wind gust (km/h)
                     },
                     precipitation => {
                         probability   => interpolate($lastHourlyData->{precipitation}{probability},
                                             getPercentage('%.1f', $res3Hour, 'pop'),
                                             $step, $delta),                                                # hfc<X>_pop        - probability of precipitation (%)
-                        rainHigh      => interpolate($lastHourlyData->{precipitation}{rainHigh},
-                                            getFormatted('%.1f', $res3Hour, 'rain', '1h'),
-                                            $step, $delta),                                                # hfc<X>_prec       - precipitation (mm) up to
+                        rainHigh      => getFormattedMultiplied('%.2f', 1/3, $res3Hour, 'rain', '3h'), # hfc<X>_prec       - precipitation (mm) up to
                         type          => getValue($res3Hour, 'weather', 0, 'main'),                          #                 - precipitation type
-                        snowHigh      => interpolate($lastHourlyData->{precipitation}{snowHigh},
-                                            getFormattedMultiplied('%.1f', 0.1, $res3Hour, 'snow'),
-                                            $step, $delta),                                                # hfc<X>_snow       - snow height (cm) up to
+                        snowHigh      => getFormattedMultiplied('%.2f', 0.1/3, $res3Hour, 'snow', '3h'),# hfc<X>_snow       - snow height (cm) up to
                     },
                     weatherCode => {
                         loxone       => $loxoneCode,                                                        # hfc<X>_we_code   - Loxone code
@@ -1006,32 +1008,27 @@ if ( $hourly ) {
                         phase        => sprintf("%.1f", $moonphase * 100) + 0,                              # hfc<X>_moon_ph   - moon phase
                         direction    => getMoonDirection($moonage),                                         #                  - moon direction (waxing, waning)
                     },
-                    humidity         => interpolate($lastHourlyData->{humidity},
-                                            getFormatted('%.1f', $res3Hour, 'humidity'),
-                                            $step, $delta),                                                 # hfc<X>_hu        - humidity
+                    humidity         => $humidity,                                                      # hfc<X>_hu        - humidity
                     pressure         => interpolate($lastHourlyData->{pressure},
-                                            getFormatted('%.0f', $res3Hour, 'pressure'),
+                                            getFormatted('%.0f', $res3Hour, 'main', 'pressure'),
                                             $step, $delta),                                                 # hfc<X>_pr        - air pressure (hPa)
-                    dewpoint         => interpolate($lastHourlyData->{dewpoint},
-                                            getFormatted('%.1f', $res3Hour, 'dew_point'),
-                                            $step, $delta),                                                 # hfc<X>_dp        - dew point (°C)
-                    uvIndex          => interpolate($lastHourlyData->{uvIndex},
-                                            getFormatted('%.1f', $res3Hour, 'uvi'),
-                                            $step, $delta),                                                 # hfc<X>_uvi       - UV index
+                    dewpoint         => getDewpoint($airTemp, $humidity),                               # hfc<X>_dp        - dew point (°C)
+                    uvIndex          => undef,                                                          # hfc<X>_uvi       - UV index
                     visibility       => interpolate($lastHourlyData->{visibility},
                                             getFormattedMultiplied('%.0f', 0.001, $res3Hour, 'visibility'),
                                             $step, $delta),                                                 # hfc<X>_vis       - visibility (m/km as needed)
                                                                                                             # hfc<X>_sr        - solar radiation (not present)
                                                                                                             # hfc<X>_ozone     - ozone (not present)
                     cloudCover       => interpolate($lastHourlyData->{cloudCover},
-                                            getFormatted('%.0f', $res3Hour, 'clouds'),
+                                            getFormatted('%.0f', $res3Hour, 'clouds', 'all'),
                                             $step, $delta),                                                 # hfc<X>_sky       - cloud/sky cover (percentage from 0 to 100)
                     isNight          => isNighttimeForCurrentHour($dtEpoch, $timezone, $results),           #                  - get nighttime information from sunrise / sunset, alternate solution woudl be from symbol code
                 };
                 push @hourlyArray, $hourlyData;
-                $lastHourlyData = $hourlyData; # update last known hourly data with the current one for next interpolation step
                 $hour++;
             }
+            # Not inside the loop above: $step and $delta count from the last entry before this 3-hour interval
+            $lastHourlyData = $hourlyData;
         }
     }
 
