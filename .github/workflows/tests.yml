@@ -1,0 +1,38 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    # The tests run in a Debian container, not on the Ubuntu runner itself.
+    # LoxBerry 4 is based on DietPi with Debian Trixie.
+    container: debian:trixie
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates \
+            perl libconfig-simple-perl libarchive-zip-perl libhtml-template-perl \
+            libcgi-pm-perl libjson-perl libjson-xs-perl libdatetime-perl \
+            libdatetime-format-iso8601-perl libwww-perl liburi-perl \
+            libfile-homedir-perl libhtml-parser-perl tzdata \
+            python3 nodejs
+
+      - uses: actions/checkout@v4
+
+      - name: Perl tests
+        # log_rotation.t, wttrin_isnight.t and datatoloxone_output.t need an
+        # installed LoxBerry with the plugin (see README) and are skipped here.
+        shell: bash
+        run: |
+          prove -v $(ls tests/*.t | grep -v -e log_rotation.t -e wttrin_isnight.t -e datatoloxone_output.t)
+
+      - name: Python tests
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -v -s tests -p 'test_*.py'
