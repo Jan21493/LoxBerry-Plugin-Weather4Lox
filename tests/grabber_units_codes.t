@@ -1,0 +1,157 @@
+#!/usr/bin/perl
+# 1. Every weather code in the mapping tables of the grabbers must be known to
+#    the language files and to all icon sets. Otherwise the themes show no icon
+#    and datatoloxone.pl sends "-" as description.
+# 2. Runs grabber_weatherflow.pl and grabber_visualcrossing.pl with stubbed
+#    LoxBerry modules and API answers and checks the units. No network access.
+use strict;
+use warnings;
+use utf8;
+use Test::More;
+use Config::Simple;
+use File::Basename qw(basename dirname);
+use File::Path qw(make_path);
+use File::Temp qw(tempdir);
+use FindBin;
+use JSON::PP qw(encode_json decode_json);
+
+my $root = "$FindBin::Bin/..";
+
+sub slurp {
+    open my $fh, '<:raw', $_[0] or die "$_[0]: $!";
+    local $/;
+    return <$fh>;
+}
+
+# --- 1. weather codes ---------------------------------------------------------
+my $descriptions = decode_json(slurp("$root/webfrontend/html/lang-en.json"))->{weather_descriptions};
+my %icons = map { basename(dirname($_)) => decode_json(slurp($_))->{icons} }
+    glob("$root/webfrontend/html/icons/*/icon_mapping.json");
+cmp_ok(scalar keys %icons, '>=', 10, 'icon sets found');
+
+for my $service (qw(openweather visualcrossing weatherflow wetteronline wttrin)) {
+    my %codes = map { $_ => 1 }
+        slurp("$root/bin/grabber_$service.pl") =~ /=>\s*\[\s*"?\d+"?\s*,\s*["'](\w+)["']/g;
+    cmp_ok(scalar keys %codes, '>=', 10, "$service: weather codes found");
+    is_deeply([grep { !exists $descriptions->{$_} } sort keys %codes], [], "$service: all codes have a description");
+    for my $set (sort keys %icons) {
+        is_deeply([grep { !exists $icons{$set}{$_} } sort keys %codes], [], "$service: all codes have an icon in set $set");
+    }
+}
+
+# --- 2. units -----------------------------------------------------------------
+my $dir = tempdir(CLEANUP => 1);
+make_path("$dir/sdk/$_") for qw(LoxBerry LWP Astro);
+make_path("$dir/bin");
+symlink("$root/bin/grabber_utils.pl", "$dir/bin/grabber_utils.pl") or die $!;
+
+sub fixture {
+    my ($path, $contents) = @_;
+    open my $fh, '>:raw', "$dir/$path" or die "$path: $!";
+    print {$fh} $contents;
+    close $fh or die "$path: $!";
+}
+
+fixture('sdk/LoxBerry/System.pm', <<'PERL');
+package LoxBerry::System;
+use Config::Simple;
+use JSON;
+use Exporter 'import';
+our @EXPORT = qw($lbpconfigdir $lbplogdir $lbpbindir);
+our $lbpconfigdir = our $lbplogdir = $ENV{UNITS_TEST_HOME};
+our $lbpbindir = "$ENV{UNITS_TEST_HOME}/bin";
+sub pluginversion { 'test' }
+sub readlanguage { () }
+1;
+PERL
+fixture('sdk/LoxBerry/Log.pm', <<'PERL');
+package LoxBerry::Log;
+use Exporter 'import';
+our @EXPORT = qw(LOGOK LOGINF LOGDEB LOGWARN LOGERR LOGCRIT);
+sub LOGOK {} sub LOGINF {} sub LOGDEB {} sub LOGWARN {}
+sub LOGERR { print STDERR "ERR @_\n" } sub LOGCRIT { print STDERR "CRIT @_\n" }
+1;
+PERL
+fixture('sdk/Astro/MoonPhase.pm', <<'PERL');
+package Astro::MoonPhase;
+sub phase { return (0.5, 1, 14.8, 384400, 0.5, 149600000, 0.5) }
+1;
+PERL
+# better_forecast converts the wind like the real API: m/s unless units_wind=kph is given
+# (https://apidocs.tempestwx.com/reference/get_better-forecast-1)
+fixture('sdk/LWP/UserAgent.pm', <<'PERL');
+package LWP::UserAgent;
+use JSON::PP ();
+sub new { bless {}, shift }
+sub get {
+    my ($self, $url) = @_;
+    my ($file) = $url =~ m{/better_forecast\?} ? 'forecast' : $url =~ m{/observations/} ? 'observation'
+        : $url =~ m{/timeline/} ? 'timeline' : die "unexpected URL $url";
+    open my $fh, '<:raw', "$ENV{UNITS_TEST_HOME}/$file.json" or die $!;
+    my $data = JSON::PP->new->utf8->decode(do { local $/; <$fh> });
+    if ($file eq 'forecast' && $url =~ /[?&]units_wind=kph(?:&|$)/) {
+        $_->{wind_avg} *= 3.6 for @{ $data->{forecast}{hourly} };
+    }
+    return bless { content => JSON::PP->new->utf8->encode($data) }, 'LWP::TestResponse';
+}
+package LWP::TestResponse;
+sub content { $_[0]{content} }
+sub status_line { '200 OK' }
+1;
+PERL
+fixture('bin/weather4lox_log.pl', 'sub startWeatherLog { 1 } 1;');
+fixture('weather4lox.cfg', <<'CFG');
+[WEATHERFLOW]
+APIKEY=test
+STATIONID=1
+[VISUALCROSSING]
+APIKEY=test
+[SERVER]
+LANG=de
+COORDLAT=46.6
+COORDLONG=13.8
+CITY=Villach
+COUNTRY=Austria
+CRON=60
+MASKKEYS=1
+CFG
+
+my $now = time();
+fixture('forecast.json', encode_json({
+    latitude => 46.6, longitude => 13.8, timezone => 'UTC', current_conditions => { time => $now, icon => 'clear-day' },
+    forecast => { daily => [], hourly => [map { {
+        time => $now + $_ * 3600, icon => 'clear-day', air_temperature => 3, wind_avg => 5, wind_direction => 90,
+    } } 1 .. 3] },
+}));
+# Visual Crossing, unitGroup=metric: precip in mm, snow in cm
+# (https://www.visualcrossing.com/resources/documentation/weather-api/unit-groups-and-measurement-units/)
+my %snow = (icon => 'snow', cloudcover => 100, temp => -2, precip => 1.2, snow => 1.5, preciptype => ['snow']);
+fixture('timeline.json', encode_json({
+    latitude => 46.6, longitude => 13.8, timezone => 'UTC',
+    currentConditions => { %snow, datetimeEpoch => $now, sunriseEpoch => $now - 3600, sunsetEpoch => $now + 3600 },
+    days => [{ %snow, datetimeEpoch => $now, sunriseEpoch => $now - 3600, sunsetEpoch => $now + 3600, snow => 6,
+        hours => [(map { { %snow, source => 'obs', datetimeEpoch => $now - $_ * 3600 } } 1, 2),
+                  (map { { %snow, source => 'fcst', datetimeEpoch => $now + $_ * 3600 } } 1, 2)] }],
+}));
+
+sub run_grabber {
+    my ($service, @args) = @_;
+    local $ENV{UNITS_TEST_HOME} = $dir;
+    is(system($^X, "-I$dir/sdk", "$root/bin/grabber_$service.pl", @args), 0, "$service: grabber runs");
+}
+
+run_grabber('weatherflow', '--hourly');
+my $hfc = decode_json(slurp("$dir/hourlyforecast.json"))->{hourlyforecast};
+is($hfc->[0]{wind}{speed}, 18, 'weatherflow: hourly wind of 5 m/s is 18 km/h');
+
+run_grabber('visualcrossing', '--current', '--daily', '--hourly');
+my $cur = decode_json(slurp("$dir/current.json"))->{current}{precipitation};
+my $dfc = decode_json(slurp("$dir/dailyforecast.json"))->{dailyforecast}[0]{precipitation};
+$hfc = decode_json(slurp("$dir/hourlyforecast.json"))->{hourlyforecast}[0]{precipitation};
+is($cur->{snow1hr}, 1.5, 'visualcrossing: current snow in cm');
+is($cur->{snowToday}, 3, 'visualcrossing: snow of today is the sum of the observed hours in cm');
+is($dfc->{snowHigh}, 6, 'visualcrossing: daily snow in cm');
+is($hfc->{snowHigh}, 1.5, 'visualcrossing: hourly snow in cm, same unit as the daily value');
+is($hfc->{rainHigh}, 1.2, 'visualcrossing: precipitation in mm');
+
+done_testing;

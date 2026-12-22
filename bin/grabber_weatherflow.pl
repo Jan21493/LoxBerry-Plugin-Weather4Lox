@@ -102,8 +102,9 @@ LOGDEB "Using timezone: $timezone, current local system time is " . _epochToIso(
 # Note: the forecast data also contains current conditions, but these are not as accurate as the station observations, 
 # e.g. temperatures and wind are rounded to integers.
 # For that reason, we also query the station observations (see below)
+# The units must be requested, the API returns the wind in m/s by default.
 my $results = apiCall(
-	url => "$url/better_forecast?station_id=$stationid&api_key=$apikey",
+	url => "$url/better_forecast?station_id=$stationid&api_key=$apikey&units_temp=c&units_wind=kph&units_pressure=mb&units_precip=mm&units_distance=km",
 	maskkeys => $maskKeys,
 	keyparam => 'api_key',
 	info => "for location $stationid (current, daily, and hourly weather data)",
