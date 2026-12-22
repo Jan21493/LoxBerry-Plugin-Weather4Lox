@@ -29,6 +29,8 @@ use Encode qw(encode_utf8);
 use POSIX qw(strftime tzset);
 use Time::Piece;
 my $userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36";
+# Seconds without an answer before an API call fails (LWP default: 180)
+our $apiTimeout = 30;
 
 ##########################################################################
 # Special Modules (with error handling in case of missing modules)
@@ -122,8 +124,10 @@ sub apiCall {
     LOGINF "Fetching  weather data $info";
     LOGDEB("URL for API call: $urlmasked");
 
-    # Perform the API call
-    my $ua  = LWP::UserAgent->new( agent => $userAgent );
+    # Perform the API call. LWP waits 180 s by default before it gives up on a
+    # server that accepts the connection but does not answer; fetch.pl runs the
+    # grabbers one after another, so one hanging service would delay all of them.
+    my $ua  = LWP::UserAgent->new( agent => $userAgent, timeout => $apiTimeout );
     my $res = $ua->get($url);
     my $content = $res->content();
 
