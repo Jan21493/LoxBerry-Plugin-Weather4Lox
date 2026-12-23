@@ -27,6 +27,8 @@ use warnings;
 use LoxBerry::System;
 use LoxBerry::Log;
 use Getopt::Long;
+use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(interval_or);
 require "$lbpbindir/weather4lox_log.pl";
 
 ##########################################################################
@@ -79,6 +81,9 @@ GetOptions ('verbose' => \$verbose,
             'includeobs' => \$includeObs,
             );
 
+# Interval of the default weather service. The other services fall back to it.
+my $cron = interval_or(scalar $pcfg->param("SERVER.CRON"), interval_or($interval, 60));
+
 # Create a logging object
 my %logOptions = (
     package => 'weather4lox',
@@ -111,11 +116,15 @@ LOGINF "Weather4Lox Fetch - masking API keys is " . ($maskkeys ? "enabled" : "di
 # while Loxone kept receiving stale weather data for weeks - see
 # https://github.com/Jan21493/LoxBerry-Plugin-Weather4Lox/issues/63
 ##########################################################################
+# The command is an array reference and runs without a shell, so values from
+# the configuration cannot be interpreted as shell code. Empty options are
+# dropped, they would otherwise reach the script as empty arguments.
 sub run_grabber {
     my ($cmd, $label) = @_;
+    my @cmd = grep { defined $_ && $_ ne '' } @$cmd;
 
     $log->close;
-    system ($cmd);
+    system { $cmd[0] } @cmd;
     my $rc = $?;
     $log->open;
 
@@ -136,20 +145,19 @@ sub run_grabber {
 if( !$cronjob || ( $cronjob && $default ) ){
     LOGINF "Fetch default weather data ...";
     # Which grabber should grab which weather data?
-    my $service_opt = "--current";
+    my @service_opt = ("--current");
 
     if ( ($servicedfc && $servicedfc eq $service) || !$servicedfc ) {
-        $service_opt .= " --daily";
+        push @service_opt, "--daily";
     }
     if ( ($servicehfc && $servicehfc eq $service) || !$servicehfc ) {
-        $service_opt .= " --hourly";
+        push @service_opt, "--hourly";
     }
-    $interval = $pcfg->param("SERVER.CRON") || $interval;
-    $service_opt .= " --interval $interval";
+    push @service_opt, "--interval", $cron;
 
     if (-e "$lbpbindir/grabber_$service.pl") {
-        LOGINF "Starting Grabber grabber_$service.pl $service_opt $verbose_opt $maskkeys_opt";
-        run_grabber("$lbpbindir/grabber_$service.pl $service_opt $verbose_opt $maskkeys_opt", "grabber_$service.pl");
+        LOGINF "Starting Grabber grabber_$service.pl @service_opt $verbose_opt $maskkeys_opt";
+        run_grabber(["$lbpbindir/grabber_$service.pl", @service_opt, $verbose_opt, $maskkeys_opt], "grabber_$service.pl");
     } else {
         LOGCRIT "Cannot find grabber script for service $service.";
         exit (1);
@@ -160,17 +168,14 @@ if( !$cronjob || ( $cronjob && $default ) ){
 if( !$cronjob || ( $cronjob && $alternate ) ){
     LOGINF "Fetch alternate weather data ...";
 
-    # get interval for alternate weather service, if not set, use default interval, 0 means to use default weather service interval
-    $interval = $pcfg->param("SERVER.CRON_ALTERNATE") || $interval;
-    if ($interval == 0) {
-        $interval = $pcfg->param("SERVER.CRON");
-    } 
+    # get interval for alternate weather service, not set or 0 means to use the default weather service interval
+    $interval = interval_or(scalar $pcfg->param("SERVER.CRON_ALTERNATE"), $cron);
 
     # Grab alternate DFC / HFC
     if ( $servicedfc && $servicedfc eq $servicehfc ) {
         if (-e "$lbpbindir/grabber_$servicedfc.pl") {
             LOGINF "Starting Grabber grabber_$servicedfc.pl --daily --hourly $verbose_opt $maskkeys_opt --interval $interval";
-            run_grabber("$lbpbindir/grabber_$servicedfc.pl --daily --hourly $verbose_opt $maskkeys_opt --interval $interval", "grabber_$servicedfc.pl");
+            run_grabber(["$lbpbindir/grabber_$servicedfc.pl", "--daily", "--hourly", $verbose_opt, $maskkeys_opt, "--interval", $interval], "grabber_$servicedfc.pl");
         } else {
             LOGCRIT "Cannot find grabber script for service $servicedfc.";
             exit (1);
@@ -178,7 +183,7 @@ if( !$cronjob || ( $cronjob && $alternate ) ){
     } elsif ( $servicedfc && $servicedfc ne $servicehfc ) {
         if (-e "$lbpbindir/grabber_$servicedfc.pl") {
             LOGINF "Starting Grabber grabber_$servicedfc.pl --daily $verbose_opt $maskkeys_opt --interval $interval";
-            run_grabber("$lbpbindir/grabber_$servicedfc.pl --daily $verbose_opt $maskkeys_opt --interval $interval", "grabber_$servicedfc.pl");
+            run_grabber(["$lbpbindir/grabber_$servicedfc.pl", "--daily", $verbose_opt, $maskkeys_opt, "--interval", $interval], "grabber_$servicedfc.pl");
         } else {
             LOGCRIT "Cannot find grabber script for service $servicedfc.";
             exit (1);
@@ -188,7 +193,7 @@ if( !$cronjob || ( $cronjob && $alternate ) ){
     if ( $servicehfc && $servicehfc ne $servicedfc ) {
         if (-e "$lbpbindir/grabber_$servicehfc.pl") {
             LOGINF "Starting Grabber grabber_$servicehfc.pl --hourly $verbose_opt $maskkeys_opt --interval $interval";
-            run_grabber("$lbpbindir/grabber_$servicehfc.pl --hourly $verbose_opt $maskkeys_opt --interval $interval", "grabber_$servicehfc.pl");
+            run_grabber(["$lbpbindir/grabber_$servicehfc.pl", "--hourly", $verbose_opt, $maskkeys_opt, "--interval", $interval], "grabber_$servicehfc.pl");
         } else {
             LOGCRIT "Cannot find grabber script for service $servicehfc.";
             exit (1);
@@ -204,7 +209,7 @@ if( $includeObs ) {
 
     if (-e "$lbpbindir/grabber_$serviceobs.pl") {
         LOGINF "Starting Grabber grabber_$serviceobs.pl $service_opt $verbose_opt $maskkeys_opt";
-        run_grabber("$lbpbindir/grabber_$serviceobs.pl $service_opt $verbose_opt $maskkeys_opt", "grabber_$serviceobs.pl");
+        run_grabber(["$lbpbindir/grabber_$serviceobs.pl", $service_opt, $verbose_opt, $maskkeys_opt], "grabber_$serviceobs.pl");
     } else {
         LOGCRIT "Cannot find grabber script for service $serviceobs.";
         exit (1);
@@ -215,16 +220,13 @@ if( $includeObs ) {
 if( !$cronjob || ( $cronjob && $airquality) ) {
     LOGINF "Fetch air quality and pollen data ...";
 
-    # get interval for air quality, if not set, use default interval, 0 means to use default weather service interval
-    $interval = $pcfg->param("SERVER.CRON_AIRQUALITY") || $interval;
-    if ($interval == 0) {
-        $interval = $pcfg->param("SERVER.CRON");
-    } 
+    # get interval for air quality, not set or 0 means to use the default weather service interval
+    $interval = interval_or(scalar $pcfg->param("SERVER.CRON_AIRQUALITY"), $cron);
 
     # Grab air quality / pollen data from Open-Meteo
     if ( $pcfg->param("SERVER.OPENMETEOAIRQUALITYGRABBER") ) {
         LOGINF "Starting Grabber grabber_openmeteo_airquality.pl $verbose_opt --interval $interval";
-        run_grabber("$lbpbindir/grabber_openmeteo_airquality.pl $verbose_opt --interval $interval", "grabber_openmeteo_airquality.pl");
+        run_grabber(["$lbpbindir/grabber_openmeteo_airquality.pl", $verbose_opt, "--interval", $interval], "grabber_openmeteo_airquality.pl");
     }
 }
 
@@ -232,12 +234,12 @@ if( !$cronjob || ( $cronjob && $airquality) ) {
 if( !$cronjob || ( $cronjob && $local ) ) {
     LOGINF "Fetch current weather data from local weather stations ...";
 
-    $interval = $pcfg->param("SERVER.CRON_LOCAL") || $interval;
+    $interval = interval_or(scalar $pcfg->param("SERVER.CRON_LOCAL"), $cron);
 
     # Grab some data from Wunderground
     if ( $pcfg->param("SERVER.WUGRABBER") ) {
         LOGINF "Starting Grabber grabber_wu_pws.pl $verbose_opt --interval $interval";
-        run_grabber("$lbpbindir/grabber_wu_pws.pl $verbose_opt --interval $interval", "grabber_wu_pws.pl");
+        run_grabber(["$lbpbindir/grabber_wu_pws.pl", $verbose_opt, "--interval", $interval], "grabber_wu_pws.pl");
     }
 }
 
@@ -252,29 +254,29 @@ if( !$cronjob || ( $cronjob && $own ) ) {
         my $foshknewapi = $pcfg->param("SERVER.FOSHKNEWAPI");
         if ($foshknewapi) {
             LOGINF "Starting Grabber grabber_foshk2.pl (NATIVE format) $verbose_opt --interval $interval";
-            run_grabber("$lbpbindir/grabber_foshk2.pl $verbose_opt --interval $interval", "grabber_foshk2.pl");
+            run_grabber(["$lbpbindir/grabber_foshk2.pl", $verbose_opt, "--interval", $interval], "grabber_foshk2.pl");
         } else {
             LOGINF "Starting Grabber grabber_foshk.pl (WU-format) $verbose_opt --interval $interval";
-            run_grabber("$lbpbindir/grabber_foshk.pl $verbose_opt --interval $interval", "grabber_foshk.pl");
+            run_grabber(["$lbpbindir/grabber_foshk.pl", $verbose_opt, "--interval", $interval], "grabber_foshk.pl");
         }
     }
 
     # Grab some data from PWSCatchUpload
     if ( $pcfg->param("SERVER.PWSCATCHUPLOADGRABBER") ) {
         LOGINF "Starting Grabber grabber_pwscatchupload.pl $verbose_opt --interval $interval";
-        run_grabber("$lbpbindir/grabber_pwscatchupload.pl $verbose_opt --interval $interval", "grabber_pwscatchupload.pl");
+        run_grabber(["$lbpbindir/grabber_pwscatchupload.pl", $verbose_opt, "--interval", $interval], "grabber_pwscatchupload.pl");
     }
 
     # Grab some data from Loxone Miniserver
     if ( $pcfg->param("SERVER.LOXGRABBER") ) {
         LOGINF "Starting Grabber grabber_loxone.pl $verbose_opt --interval $interval";
-        run_grabber("$lbpbindir/grabber_loxone.pl $verbose_opt --interval $interval", "grabber_loxone.pl");
+        run_grabber(["$lbpbindir/grabber_loxone.pl", $verbose_opt, "--interval", $interval], "grabber_loxone.pl");
     }
 }
 
 # Data to Loxone
 LOGINF "Starting script datatoloxone.pl $verbose_opt $maskkeys_opt";
-run_grabber("$lbpbindir/datatoloxone.pl $verbose_opt  $maskkeys_opt", "datatoloxone.pl");
+run_grabber(["$lbpbindir/datatoloxone.pl", $verbose_opt, $maskkeys_opt], "datatoloxone.pl");
 
 exit;
 

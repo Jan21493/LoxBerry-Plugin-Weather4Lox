@@ -27,6 +27,7 @@ use Config::Simple '-strict';
 use LoxBerry::System;
 use LoxBerry::Web;
 use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(is_interval);
 use Weather4Lox::LoxValues qw(selected_lox_values);
 use Fcntl qw(:flock);
 
@@ -84,6 +85,11 @@ eval {
     my $R = {};
     for my $name ($cgi->param()) {
         $R->{$name} = $cgi->param($name);
+    }
+
+    # The intervals end up on the command line of the grabbers, see fetch.pl
+    for my $k (qw(cron cron_alternate cron_local cron_obs cron_airquality)) {
+        die "Invalid interval: $k\n" unless is_interval($R->{$k});
     }
 
     # normalize coordinates

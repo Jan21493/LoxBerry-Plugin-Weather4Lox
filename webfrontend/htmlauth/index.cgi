@@ -27,6 +27,7 @@ use LoxBerry::System;
 use LoxBerry::Web;
 use Encode qw(encode);
 use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(safe_name);
 use Weather4Lox::Languages qw(discover_languages);
 use Weather4Lox::LoxValues qw(DEFAULT_LOX_PREFIX lox_value_names selected_lox_values);
 
@@ -168,10 +169,12 @@ if ($cgi->param('saveformdata3')) {
 
     # Write configuration file(s)
     my $emu_value = $cgi->param('emu') // '';
-    my $theme_value = $cgi->param('theme') // '';
-    my $mode_value = $cgi->param('mode') // '';
-    my $iconset_value = $cgi->param('iconset') // '';
-    my $themelang_value = $cgi->param('themelang') // '';
+    # These become part of the URL written to webpage.html below. Anything that
+    # is not a plain name is replaced by the default of a new installation.
+    my $theme_value = safe_name(scalar $cgi->param('theme'), 'ocean');
+    my $mode_value = safe_name(scalar $cgi->param('mode'), '');
+    my $iconset_value = safe_name(scalar $cgi->param('iconset'), 'naturalistic');
+    my $themelang_value = safe_name(scalar $cgi->param('themelang'), 'en');
     $cfg->param("SERVER.EMU", $emu_value);
     $cfg->param("SERVER.EMUSTALE", $cgi->param('emustale') // '');
     $cfg->param("WEB.THEME", $theme_value);

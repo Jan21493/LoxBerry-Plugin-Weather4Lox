@@ -28,6 +28,8 @@ use JSON qw( decode_json );
 use utf8;
 use Encode qw(encode_utf8);
 use URI::Escape;
+use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(safe_name html_escape js_attr);
 use warnings;
 use strict;
 
@@ -89,7 +91,8 @@ my $template = HTML::Template->new(
     #associate => $cfg,
 );
 
-my $service = $R::service;
+# Prefix of the field IDs in the settings form, used in HTML and JavaScript
+my $service = safe_name($R::service, "server");
 $template->param( "SERVICE", $service);
 
 ##########################################################################
@@ -175,10 +178,9 @@ if ($search) {
         # Build field ID prefix: for "server" service, coord fields have no prefix
         my $coord_prefix = ($service eq "server") ? "" : $service;
 
-        # Escape city/country for safe embedding inside a JS single-quoted string:
-        # backslash must be escaped first, then single-quote.
-        (my $city_js    = $city)    =~ s/\\/\\\\/g; $city_js    =~ s/'/\\'/g;
-        (my $country_js = $country) =~ s/\\/\\\\/g; $country_js =~ s/'/\\'/g;
+        # Escape city/country for the JS single-quoted strings inside onClick="..."
+        my $city_js    = js_attr($city);
+        my $country_js = js_attr($country);
         # Add City and Country update
         $addon = "";
         if ($service eq "server") {
@@ -188,7 +190,7 @@ if ($search) {
           $addon = ";window.opener.document.getElementById('" . $service . "city').value = '$city_js'";
           $addon = $addon . ";window.opener.document.getElementById('" . $service . "country').value = '$country_js'";
         }
-        $table = $table . "<tr><td align=\"right\">$i\.</td><td>$results->{display_name}</td>\n";
+        $table = $table . "<tr><td align=\"right\">$i\.</td><td>" . html_escape($results->{display_name}) . "</td>\n";
         $table = "$table" ."<td style=\"vertical-align: middle; text-align: center\"><button type=\"button\" data-role=\"button\" data-inline=\"true\" data-mini=\"true\" onClick=\"window.opener.document.getElementById('" . $coord_prefix . "coordlat').value = '$lat';window.opener.document.getElementById('" . $coord_prefix . "coordlong').value = '$long';window.opener.document.getElementById('" . $coord_prefix . "city').value = '$city_js';window.opener.document.getElementById('" . $coord_prefix . "country').value = '$country_js'$addon;window.close()\"> <font size=\"-1\">" . $L{'SETTINGS.BUTTON_APPLY'} .  "</font></button></td></tr>\n";
         $i++;
       };

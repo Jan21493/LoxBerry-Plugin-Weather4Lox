@@ -36,6 +36,9 @@ use File::Copy;
 use LoxBerry::System;
 use LoxBerry::Log;
 
+use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(safe_name);
+
 require "$lbpbindir/grabber_utils.pl";
 
 # Hash populated by build_tmpl_vars() before each template rendering pass.
@@ -110,11 +113,16 @@ foreach (split(/&/,$ENV{'QUERY_STRING'})){
     $query{$namef} = $value;
   }
 }
-foreach $var ("theme","lang","map","iconset","dfc","hfc") {
+foreach $var ("map","dfc","hfc") {
   if ($query{$var}) {
     ${$var} = $query{$var};
   }
 }
+# These three become part of file names and HTML. Ignore anything that is not
+# a plain name and use the default from the config instead.
+$theme   = safe_name($query{theme});
+$iconset = safe_name($query{iconset});
+$lang    = safe_name($query{lang}, $lang);
 
 # If params are not set via URL, use defaults from config
 if (!$theme) {
@@ -130,7 +138,8 @@ my $lang_data = readJsonFile("$home/webfrontend/html/plugins/$psubfolder", "lang
 # Build complete themeurl
 $themeurl = "$ENV{REQUEST_URI}";
 #$themeurl = "$ENV{HTTP_HOST}$ENV{REQUEST_URI}";
-$themeurl =~ s/(.*)\?(.*)$/$1/eg;
+$themeurl =~ s/\?.*\z//s;
+$themeurl =~ s/([^A-Za-z0-9\/._~%-])/sprintf("%%%02X", ord($1))/ge;
 $themeurl = $themeurl."?theme=".$theme."&lang=".$lang."&iconset=".$iconset;
 $themeurlmain = "$themeurl";
 $themeurldfc = "$themeurl&dfc=1";
