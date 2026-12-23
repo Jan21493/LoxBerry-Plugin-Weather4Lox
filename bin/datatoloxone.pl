@@ -1096,6 +1096,29 @@ sub sendToLox {
 }
 
 ##########################################################################
+# Split queued values into UDP packets that fit into one Ethernet frame (MTU 1500).
+# Larger packets are fragmented on the network, and above 65507 bytes they cannot be sent at all.
+# Parameter:
+#   queue:     decoded text with "name@value; " for each value
+# Returns the packets as UTF-8 bytes. A name / value pair is never divided.
+
+sub udpPackets {
+    my ($queue) = @_;
+    my $maxBytes = 1400;
+
+    my @packets;
+    for my $pair (split /(?<=; )(?=\w+\@)/, $queue // '') {
+        my $bytes = encode_utf8($pair);
+        if (@packets && length($packets[-1]) + length($bytes) <= $maxBytes) {
+            $packets[-1] .= $bytes;
+        } else {
+            push @packets, $bytes;
+        }
+    }
+    return @packets;
+}
+
+##########################################################################
 # Send queued udp data to Loxone via UDP
 # Parameter:
 #   none - $sendUDPqueue was filled by send() function and is defined globally
@@ -1112,11 +1135,21 @@ sub sendUDP {
             PeerPort => $udpport,
             PeerAddr => $miniservers{$msno}{IPAddress},
         );
-        $sock->send(encode_utf8($sendUDPqueue));
-        LOGOK "Sent weather data via UDP to " . $miniservers{$msno}{Name} . ". is done.";
-
-        # add 10 milliseconds waiting time to avoid flooding the miniserver with UDP packets
-        select(undef, undef, undef, 0.01);
+        if (!$sock) {
+            LOGERR "Cannot open UDP socket: $!";
+        } else {
+            my @packets = udpPackets($sendUDPqueue);
+            my $failed = 0;
+            for my $packet (@packets) {
+                if (!defined $sock->send($packet)) {
+                    LOGERR "Cannot send UDP packet with " . length($packet) . " bytes: $!";
+                    $failed++;
+                }
+                # add 10 milliseconds waiting time to avoid flooding the miniserver with UDP packets
+                select(undef, undef, undef, 0.01);
+            }
+            LOGOK "Sent weather data via UDP to " . $miniservers{$msno}{Name} . " in " . scalar(@packets) . " packet(s)." if !$failed;
+        }
     }
     $sendUDPqueue = "";
     return();
