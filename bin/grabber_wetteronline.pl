@@ -309,7 +309,7 @@ my %wetteronlineToLox = (
     # Schauer (mit Tag und Nacht) bei bewölkt
     "bws1__" => [16, "cloudy_shower_1", "Bewölkt mit vereinzelten Regenschauern"],         # bewölkt und vereinzelt Schauer
     "bws2__" => [16, "cloudy_shower_2", "Bewölkt mit Regenschauern"],                      # bewölkt und Schauer
-    "bws3__" => [12, "cloudy_shower_3", "Bewölkt mit starken Regenschauern"],              # bewölkt und Starke Regenschauer
+    "bws3__" => [12, "cloudy_shower_2", "Bewölkt mit starken Regenschauern"],              # bewölkt und Starke Regenschauer
 
     # Schauer (mit Tag und Nacht) bei bedeckt
     "bds1__" => [10, "overcast_shower_1", "Bedeckt mit vereinzelten Regenschauern"],       # Leichter Regenschauer
@@ -417,12 +417,12 @@ my %wetteronlineToLox = (
     # leicht bewölkt mit Gewitter (Tag und Nacht)
     "wbg1__" => [18, "cloudy_thunderstorm_1", "Leicht bewölkt mit vereinzelten Gewittern"],             # leicht bewölkt, vereinzelt Schauer und Gewitter (Tag)
     "wbg2__" => [18, "cloudy_thunderstorm_2", "Leicht bewölkt mit Gewittern"],                          # leicht bewölkt, Schauer und Gewitter (Tag)
-    "wbg3__" => [19, "cloudy_thunderstorm_3", "Leicht bewölkt mit kräftigen Gewittern"],                # leicht bewölkt, Schauer und Gewitter (Tag)
+    "wbg3__" => [19, "cloudy_thunderstorm_2", "Leicht bewölkt mit kräftigen Gewittern"],                # leicht bewölkt, Schauer und Gewitter (Tag)
 
     # Bewölkt mit Gewitter (Tag und Nacht)
     "bwg1__" => [18, "cloudy_thunderstorm_1", "Bewölkt mit vereinzelten Gewittern"],                    # bewölkt, vereinzelt Schauer und Gewitter (Tag)
     "bwg2__" => [18, "cloudy_thunderstorm_2", "Bewölkt mit Gewittern"],                                 # Gewitter (Tag)
-    "bwg3__" => [19, "cloudy_thunderstorm_3", "Bewölkt mit kräftigen Gewittern"],                       # starke Gewitter (Tag)
+    "bwg3__" => [19, "cloudy_thunderstorm_2", "Bewölkt mit kräftigen Gewittern"],                       # starke Gewitter (Tag)
 
     # Bedeckt mit Gewitter (Tag und Nacht)
     "bdg1__" => [18, "overcast_thunderstorm_1", "Bedeckt mit vereinzelten Gewittern"],                  # bedeckt, vereinzelt Schauer und Gewitter
