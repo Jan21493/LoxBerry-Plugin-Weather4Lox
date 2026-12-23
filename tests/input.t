@@ -6,8 +6,9 @@ use strict;
 use warnings;
 use Test::More;
 use FindBin;
+use HTTP::Response;
 use lib "$FindBin::Bin/../bin/lib";
-use Weather4Lox::Input qw(is_interval interval_or safe_name html_escape js_attr);
+use Weather4Lox::Input qw(is_interval interval_or safe_name html_escape js_attr location_results);
 
 my @bad_intervals = ('5;id', '5 5', '5|id', '$(id)', '`id`', "5\n", "5\nid", '-5', '1.5', 'abc', '1441', '99999', "\x{0665}");
 my @bad_names = ('../dark', 'dark/x', 'a.b', 'a b', '"><b>', "x'", 'a&b', "dark\n", '-dark', '', undef);
@@ -35,6 +36,31 @@ subtest 'escaping' => sub {
     is(js_attr(q{L'Aquila}), q{L\&#39;Aquila}, 'single quote');
     is(js_attr(q{a"b\\c}), q{a&quot;b\\\\c}, 'double quote and backslash');
     is(js_attr("a\r\nb"), 'a b', 'line break');
+};
+
+subtest 'location results' => sub {
+    my $response = HTTP::Response->new(200, 'OK', ['Content-Type' => 'application/json; charset=utf-8']);
+    $response->content("[{\"address\":{\"city\":\"Z\xc3\xbcrich\"}}]");
+    is_deeply([location_results($response)], [[{address => {city => "Z\x{fc}rich"}}], undef],
+        'preserves UTF-8 search results');
+    $response->content('[]');
+    is_deeply([location_results($response)], [[], undef], 'no matches is a successful response');
+
+    for my $case (
+        ['{"error":"Service unavailable"}', qr/Unexpected location results/],
+        ['[{"address":"unknown"}]', qr/Unexpected location results/],
+        ['<html>Unavailable</html>', qr/Error parsing API response/],
+    ) {
+        $response->content($case->[0]);
+        my ($results, $error) = location_results($response);
+        is($results, undef, "no results for $case->[0]");
+        like($error, $case->[1], 'reports an invalid response');
+    }
+
+    $response = HTTP::Response->new(503, 'Service Unavailable', undef, '[]');
+    my ($results, $error) = location_results($response);
+    is($results, undef, 'an HTTP failure is not an empty success');
+    like($error, qr/HTTP 503/, 'reports the HTTP error');
 };
 
 # The shipped names must pass the check

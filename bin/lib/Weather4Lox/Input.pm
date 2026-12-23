@@ -7,8 +7,9 @@ package Weather4Lox::Input;
 use strict;
 use warnings;
 use Exporter 'import';
+use JSON::PP qw(decode_json);
 
-our @EXPORT_OK = qw(is_interval interval_or safe_name html_escape js_attr);
+our @EXPORT_OK = qw(is_interval interval_or safe_name html_escape js_attr location_results);
 
 # Same limit as the import in ConfigBackup.pm: up to one day in minutes.
 use constant MAX_INTERVAL => 1440;
@@ -51,6 +52,22 @@ sub js_attr {
     $text =~ s/([\\'])/\\$1/g;
     $text =~ s/[\r\n\x{2028}\x{2029}]+/ /g;
     return html_escape($text);
+}
+
+# Nominatim returns an array on success, including an empty array for no matches.
+sub location_results {
+    my ($response) = @_;
+    my $status = $response->status_line;
+    return (undef, "Location search failed (HTTP $status).") unless $response->is_success;
+
+    my $body = $response->decoded_content(charset => 'none');
+    my $results = eval { decode_json($body // '') };
+    return (undef, "Error parsing API response (HTTP $status).") if $@;
+    return (undef, "Unexpected location results (HTTP $status).")
+        if ref($results) ne 'ARRAY'
+        || grep { ref($_) ne 'HASH' || (defined $_->{address} && ref($_->{address}) ne 'HASH') } @$results;
+
+    return ($results, undef);
 }
 
 1;

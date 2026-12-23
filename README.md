@@ -59,6 +59,11 @@ it contributed to that file, rather than the file's top-level timestamp.
 Run `prove -v tests/grabber_roles.t` to check all grabber metadata write paths
 and the bundled example JSON files without requiring a LoxBerry installation.
 
+For the primary, alternate, local and air-quality fetch schedules, a blank,
+zero (including `00`) or invalid interval uses the configured primary interval,
+which defaults to 60 minutes. The scheduler, fetch process and stale-data checks
+use the same fallback.
+
 In the Loxone Grabber settings, select only values that exist in Loxone Config
 (for example, `w4l_cur_tt` with the default prefix `w4l`). Missing virtual
 inputs or outputs return HTTP 404. From Miniserver firmware 17.3, repeated

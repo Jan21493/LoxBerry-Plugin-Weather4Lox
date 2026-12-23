@@ -37,6 +37,14 @@ is_deeply(role_intervals(params(
 
 is(role_intervals(params('SERVER.CRON' => 15, 'SERVER.USEALTERNATEDFC' => 1))->{'dailyforecast.primary'}, 15,
     'alternate service without own interval uses the default interval');
+is_deeply(role_intervals(params(
+    'SERVER.CRON' => '00', 'SERVER.CRON_ALTERNATE' => '000', 'SERVER.USEALTERNATEDFC' => 1,
+    'SERVER.WUGRABBER' => 1, 'SERVER.CRON_LOCAL' => 'invalid',
+    'SERVER.OPENMETEOAIRQUALITYGRABBER' => 1, 'SERVER.CRON_AIRQUALITY' => 1441,
+)), {
+    'current.primary' => 60, 'dailyforecast.primary' => 60, 'hourlyforecast.primary' => 60,
+    'current.nearbyStation' => 60, 'airQuality' => 60,
+}, 'zero-padded and invalid intervals use the same fallbacks as fetch');
 is(role_intervals(params('SERVER.PWSCATCHUPLOADGRABBER' => 1))->{'current.localStation'}, 1, 'WU upload catcher is a local station');
 is(role_intervals(params('SERVER.FOSHKGRABBER' => 1))->{'current.localStation'}, 1, 'FOSHK is a local station');
 ok(!exists role_intervals(params('SERVER.LOXGRABBER' => 1, 'LOX.VALUES' => '-'))->{'current.localStation'},
