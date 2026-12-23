@@ -24,12 +24,10 @@ use LoxBerry::Web;
 use CGI::Carp qw(fatalsToBrowser);
 use CGI;
 use LWP::UserAgent;
-use JSON qw( decode_json );
 use utf8;
-use Encode qw(encode_utf8);
 use URI::Escape;
 use lib "$lbpbindir/lib";
-use Weather4Lox::Input qw(safe_name html_escape js_attr);
+use Weather4Lox::Input qw(safe_name html_escape js_attr location_results);
 use warnings;
 use strict;
 
@@ -48,10 +46,6 @@ our $version;
 our $queryurl;
 our $res;
 our $ua;
-our $json;
-our $decoded_json;
-our $urlstatus;
-our $urlstatuscode;
 our $results;
 our $lat;
 our $long;
@@ -128,19 +122,10 @@ foreach my $ms (sort keys %miniservers) {
     $ua->default_header('Accept' => 'application/json');
     $res = $ua->get($queryurl);
 
-    $json=$res->decoded_content();
-    $json = encode_utf8( $json );
-
-    # JSON Answer - with error handling for non-JSON responses
-    eval {
-      $decoded_json = decode_json( $json );
-    };
-    if ($@) {
-      my $http_status = $res->status_line;
-      my $preview = substr($json, 0, 200);
-      $preview =~ s/</&lt;/g;
-      $preview =~ s/>/&gt;/g;
-      $table = "<tr><td>Error parsing API response (HTTP $http_status).<br>Response: <code>$preview</code></td></tr>\n";
+    # JSON Answer - with error handling for HTTP failures and invalid responses
+    my ($decoded_json, $error) = location_results($res);
+    if (defined $error) {
+      $table = "<tr><td>" . html_escape($error) . "</td></tr>\n";
       $template->param( "TABLE", $table);
       LoxBerry::Web::head();
       print $template->output();
@@ -148,8 +133,9 @@ foreach my $ms (sort keys %miniservers) {
       exit;
     }
 
-    if (defined $decoded_json->[0]{address}{country}) {
-      $country = $decoded_json->[0]{address}{country};
+    if (@$decoded_json) {
+      my $address = $decoded_json->[0]{address} // {};
+      $country = $address->{country} // $country;
     }
   } 
 

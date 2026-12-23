@@ -29,6 +29,8 @@ use warnings;
 use LoxBerry::System;
 use LoxBerry::Log;
 use Getopt::Long;
+use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(interval_or);
 require "$lbpbindir/weather4lox_log.pl";
 
 ##########################################################################
@@ -39,30 +41,18 @@ require "$lbpbindir/weather4lox_log.pl";
 my $version = LoxBerry::System::pluginversion();
 
 my $pcfg = new Config::Simple("$lbpconfigdir/weather4lox.cfg");
-my $cron = $pcfg->param("SERVER.CRON");
-if (!$cron || $cron eq "0") {
-	$cron = 60; # Set to 60 if not defined or 0
-}
-my $cron_alternate = $pcfg->param("SERVER.CRON_ALTERNATE");
-if (!$cron_alternate || $cron_alternate eq "0") {
-	$cron_alternate = $cron; # Set to default weather service if not defined or 0
-}
+my $cron = interval_or(scalar $pcfg->param("SERVER.CRON"), 60); # Set to 60 if not defined or 0
+my $cron_alternate = interval_or(scalar $pcfg->param("SERVER.CRON_ALTERNATE"), $cron); # Set to default weather service if not defined or 0
 my $usealternatedfc = $pcfg->param("SERVER.USEALTERNATEDFC");
 my $usealternatehfc = $pcfg->param("SERVER.USEALTERNATEHFC");
 
 # Local / own weather station
 my $use_local = $pcfg->param('SERVER.WUGRABBER');
-my $cron_local = $pcfg->param("SERVER.CRON_LOCAL");
-if (!$cron_local || $cron_local eq "0") {
-	$cron_local = $cron; # Set to default weather service if not defined or 0
-}
+my $cron_local = interval_or(scalar $pcfg->param("SERVER.CRON_LOCAL"), $cron); # Set to default weather service if not defined or 0
 
 # Air quality and pollution data
 my $use_airquality = $pcfg->param("SERVER.OPENMETEOAIRQUALITYGRABBER");
-my $cron_airquality = $pcfg->param("SERVER.CRON_AIRQUALITY");
-if (!$cron_airquality || $cron_airquality eq "0") {
-	$cron_airquality = $cron; # Set to default weather service if not defined or 0
-}
+my $cron_airquality = interval_or(scalar $pcfg->param("SERVER.CRON_AIRQUALITY"), $cron); # Set to default weather service if not defined or 0
 
 # Own weather stations
 my $use_own   = $pcfg->param('SERVER.FOSHKGRABBER') || 
