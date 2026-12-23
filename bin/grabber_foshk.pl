@@ -121,12 +121,15 @@ $cur->{time}{epoch}      = $currentEpoch;                                      #
 
 # real (air) temperature, feels like / wind chill
 my $temp      = getFormatted('%.1f', $obs, 'metric', 'temp');
-LOGDEB "Adding/overwriting temperature/air with $temp degrees Celsius.";
-$cur->{temperature}{air}       = $temp;                                        # cur_tt  - air temperature (°C)
+# Only set temperature if it is defined, otherwise we might overwrite existing valid data with undefined values
+if (defined $temp) {
+    LOGDEB "Adding/overwriting temperature/air with $temp degrees Celsius.";
+    $cur->{temperature}{air}   = $temp;                                        # cur_tt  - air temperature (°C)
+}
 
 my $windChill = getFormatted('%.1f', $obs, 'metric', 'windChill');
 # Windchill is only relevant if it differs significantly from the actual temperature
-if (defined $windChill && defined $temp && abs($windChill - $temp) > 0.1 || !defined $cur->{temperature}{windChill}) {
+if (defined $windChill && (defined $temp && abs($windChill - $temp) > 0.1 || !defined $cur->{temperature}{windChill})) {
     LOGDEB "Adding/overwriting temperature/windChill with $windChill degrees Celsius.";
     $cur->{temperature}{windChill} = $windChill;                               # cur_w_ch / cur_tt_fl - wind chill (°C)
 }
@@ -136,12 +139,16 @@ my $windDir = getFormatted('%.0f', $obs, 'winddir');
 my $windSpeed = getFormatted('%.2f', $obs, 'metric', 'windSpeed');
 my $windGust = getFormatted('%.2f', $obs, 'metric', 'windGust');
 
-$cur->{wind} = {
-    direction  => $windDir,                                                    # cur_w_dir    - wind direction (degree)
-    cardinal   => getWindDirCardinal($windDir),                                # to calculate cur_w_dirdes - wind direction description from (N, NE, E, SE, S, SW, W, NW)
-    speed      => $windSpeed,                                                  # cur_w_sp     - wind speed (km/h)
-};
-LOGDEB "Adding/overwriting wind/direction=$windDir, wind/speed=$windSpeed, wind/cardinal=" . getWindDirCardinal($windDir);
+# Only set wind data if defined, otherwise we might overwrite existing valid data with undefined values
+if (defined $windDir) {
+    LOGDEB "Adding/overwriting wind/direction=$windDir, wind/cardinal=" . getWindDirCardinal($windDir);
+    $cur->{wind}{direction} = $windDir;                                        # cur_w_dir    - wind direction (degree)
+    $cur->{wind}{cardinal}  = getWindDirCardinal($windDir);                    # to calculate cur_w_dirdes - wind direction description from (N, NE, E, SE, S, SW, W, NW)
+}
+if (defined $windSpeed) {
+    LOGDEB "Adding/overwriting wind/speed with $windSpeed km/h.";
+    $cur->{wind}{speed} = $windSpeed;                                          # cur_w_sp     - wind speed (km/h)
+}
 
 # wind gust may not be provided at all times
 if (defined $windGust) {
