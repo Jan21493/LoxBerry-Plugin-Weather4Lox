@@ -295,12 +295,12 @@ sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($cur->{
 sendToLox($toMS, $doLog, $cur->{wind}{direction}, "cur", "w_dir");
 sendToLox($toMS, $doLog, !$metric ? $cur->{wind}{speed}*KMH_TO_MPH : $cur->{wind}{speed}, "cur", "w_sp");
 sendToLox($toMS, $doLog, !$metric ? $cur->{wind}{gust}*KMH_TO_MPH : $cur->{wind}{gust}, "cur", "w_gu");
-sendToLox($toMS, $doLog, !$metric ? $cur->{temperature}{windChill}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{temperature}{windChill}, "cur", "w_ch");
+sendToLox($toMS, $doLog, !$metric ? windChill($cur->{temperature})*C_TO_F_FACTOR+C_TO_F_OFFSET : windChill($cur->{temperature}), "cur", "w_ch");
 sendToLox($toMS, $doLog, !$metric ? $cur->{pressure}*HPA_TO_INHG : $cur->{pressure}, "cur", "pr");
 sendToLox($toMS, $doLog, !$metric ? $cur->{dewpoint}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{dewpoint}, "cur", "dp");
 sendToLox($toMS, $doLog, !$metric ? $cur->{visibility}*KMH_TO_MPH : $cur->{visibility}, "cur", "vis");
 sendToLox($toMS, $doLog, $cur->{solarRadiation}, "cur", "sr");
-sendToLox($toMS, $doLog, !$metric ? $cur->{temperature}{heatIndex}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{temperature}{heatIndex}, "cur", "hi");
+sendToLox($toMS, $doLog, !$metric ? heatIndex($cur->{temperature})*C_TO_F_FACTOR+C_TO_F_OFFSET : heatIndex($cur->{temperature}), "cur", "hi");
 sendToLox($toMS, $doLog, $cur->{uvIndex}, "cur", "uvi");
 sendToLox($toMS, $doLog, $cur->{precipitation}{probability}, "cur", "pop");
 sendToLox($toMS, $doLog, !$metric ? $cur->{precipitation}{rainToday}*MM_TO_INCH : $cur->{precipitation}{rainToday}, "cur", "prec_today");
@@ -469,7 +469,7 @@ foreach my $hfcEntry (@$hfc) {
     sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{precipitation}{snowHigh}*CM_TO_INCH : $hfcEntry->{precipitation}{snowHigh}, "hfc${per}", "snow");
     sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{wind}{speed}*KMH_TO_MPH : $hfcEntry->{wind}{speed}, "hfc${per}", "w_sp");
     sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{wind}{gust}*KMH_TO_MPH : $hfcEntry->{wind}{gust}, "hfc${per}", "w_gu");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{temperature}{feelsLike}*C_TO_F_FACTOR+C_TO_F_OFFSET : $hfcEntry->{temperature}{feelsLike}, "hfc${per}", "w_ch");
+    sendToLox($toMS, $doLog, !$metric ? windChill($hfcEntry->{temperature})*C_TO_F_FACTOR+C_TO_F_OFFSET : windChill($hfcEntry->{temperature}), "hfc${per}", "w_ch");
     sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($hfcEntry->{wind}{direction})} // '-', "hfc${per}", "w_dirdes");
     sendToLox($toMS, $doLog, $hfcEntry->{wind}{direction}, "hfc${per}", "w_dir");
     sendToLox($toMS, $doLog, $hfcEntry->{humidity}, "hfc${per}", "hu");
@@ -485,7 +485,7 @@ foreach my $hfcEntry (@$hfc) {
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{age}, "hfc${per}", "moon_a");
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{phase}, "hfc${per}", "moon_ph");
     sendToLox($toMS, $doLog, $hfcEntry->{solarRadiation}, "hfc${per}", "sr");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{temperature}{heatIndex}*C_TO_F_FACTOR+C_TO_F_OFFSET : $hfcEntry->{temperature}{heatIndex}, "hfc${per}", "hi");
+    sendToLox($toMS, $doLog, !$metric ? heatIndex($hfcEntry->{temperature})*C_TO_F_FACTOR+C_TO_F_OFFSET : heatIndex($hfcEntry->{temperature}), "hfc${per}", "hi");
     sendToLox($toMS, $doLog, $hfcEntry->{cloudCover}, "hfc${per}", "sky");
     sendToLox($toMS, $doLog, $langData->{weather_descriptions}{$hfcEntry->{weatherCode}{weather4lox}} // '-', "hfc${per}", "sky_des");
 
@@ -1007,10 +1007,10 @@ if ($emu && $emuStale && ($staleFlags->{cur_primaryStale} || $staleFlags->{hfc_p
         print F $hfc_date->strftime('%a') . ";\t";                                 # Weekday abbreviation
         printf F "%02d;\t",$hfc_date->hour;
         printf F "%1.2f;\t", $hfcEntry->{temperature}{air} // 0;                   # Temperature in Celsius
-        printf F "%1.2f;\t", $hfcEntry->{temperature}{feelsLike} // 0;             # Feels like temperature in Celsius
+        printf F "%1.2f;\t", $hfcEntry->{temperature}{feelsLike} // $hfcEntry->{temperature}{air} // 0;   # Feels like temperature in Celsius
         printf F "%1d;\t", $hfcEntry->{wind}{speed} // 0;                          # Wind speed in km/h
         printf F "%1d;\t", $hfcEntry->{wind}{direction} // 0;                      # Wind direction in degrees
-        printf F "%1d;\t", $hfcEntry->{wind}{gust} // 0;                           # Wind gust in km/h
+        printf F "%1d;\t", $hfcEntry->{wind}{gust} // $hfcEntry->{wind}{speed} // 0; # Wind gust in km/h
         printf F "%1d;\t", $hfcEntry->{clouds}{low} // 0;                          # Low clouds in %
         printf F "%1d;\t", $hfcEntry->{clouds}{medium} // 0;                       # Medium clouds in %
         printf F "%1d;\t", $hfcEntry->{clouds}{high} // 0;                         # High clouds in %
@@ -1122,6 +1122,26 @@ sub sendUDP {
     return();
 }
 
+
+# Wind chill and heat index in degrees Celsius. Some services never deliver them, others only if it feels colder
+# (wind chill) or warmer (heat index) than the air temperature. In these cases use the feels-like temperature on the
+# matching side of the air temperature, otherwise the air temperature itself.
+# Parameter:
+#   temperature: hash with air, feelsLike, windChill and heatIndex
+# Returns undef if none of the values is available.
+sub windChill {
+    my ($temperature) = @_;
+    return $temperature->{windChill} if defined $temperature->{windChill};
+    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
+    return $values[0];
+}
+
+sub heatIndex {
+    my ($temperature) = @_;
+    return $temperature->{heatIndex} if defined $temperature->{heatIndex};
+    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
+    return $values[-1];
+}
 
 # Null-safe value helper: return -9999 for undef (JSON null) where Loxone expects it
 sub _jval {
