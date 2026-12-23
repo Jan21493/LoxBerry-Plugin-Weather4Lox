@@ -86,7 +86,7 @@ sub new { bless {}, shift }
 sub get {
     my ($self, $url) = @_;
     my ($file) = $url =~ m{/better_forecast\?} ? 'forecast'
-        : $url =~ m{/observations/stn/1\?units_temp=c&units_wind=mph&units_pressure=mb&units_distance=mi&units_precip=in&api_key=test$} ? 'observation'
+        : $url =~ m{/observations/stn/1\?units_temp=c&units_wind=kph&units_pressure=mb&units_distance=km&units_precip=mm&api_key=test$} ? 'observation'
         : $url =~ m{/timeline/} ? 'timeline' : die "unexpected URL $url";
     open my $fh, '<:raw', "$ENV{UNITS_TEST_HOME}/$file.json" or die $!;
     my $data = JSON::PP->new->utf8->decode(do { local $/; <$fh> });
@@ -131,8 +131,8 @@ fixture('observation.json', encode_json({
     ob_fields => [qw(air_temp wind_dir timestamp rh wind_gust wind_avg station_pressure sea_level_pressure
         solar_radiation uv precip_type report_interval precip_accumulation
         nc_local_day_precip_accumulation local_day_precip_accumulation)],
-    obs => [[8.5, 0, $now - 60, 87, 16.4, 12.1, 988, 991.9, 9, 0.02, 1, 1, 0.01, 0.042239, 0.042834]],
-    units => { units_temp => 'c', units_wind => 'mph', units_distance => 'mi', units_precip => 'in', units_pressure => 'mb' },
+    obs => [[8.5, 0, $now - 60, 87, 20.1, 16.9, 988, 991.9, 9, 0.02, 1, 1, 0.2, 1.079475, 1.094602]],
+    units => { units_temp => 'c', units_wind => 'kph', units_distance => 'km', units_precip => 'mm', units_pressure => 'mb' },
 }));
 # Visual Crossing, unitGroup=metric: precip in mm, snow in cm
 # (https://www.visualcrossing.com/resources/documentation/weather-api/unit-groups-and-measurement-units/)
@@ -163,9 +163,9 @@ is($current->{pressure}, 988, 'weatherflow: observed station pressure in mb');
 is($current->{dewpoint}, 6.6, 'weatherflow: dew point from forecast current conditions');
 is($current->{solarRadiation}, 9, 'weatherflow: observed solar radiation in W/m2');
 is($current->{uvIndex}, 0, 'weatherflow: observed UV index rounded to an integer');
-is_deeply($current->{wind}, { direction => 0, cardinal => 'N', speed => 19.5, gust => 26.4 },
-    'weatherflow: current wind and gusts converted from mph to km/h, with zero-degree direction preserved');
-is($current->{precipitation}{rainToday}, 1.09, 'weatherflow: observed daily rain converted from inches to mm');
+is_deeply($current->{wind}, { direction => 0, cardinal => 'N', speed => 16.9, gust => 20.1 },
+    'weatherflow: current wind and gusts already in km/h, with zero-degree direction preserved');
+is($current->{precipitation}{rainToday}, 1.09, 'weatherflow: observed daily rain already in mm');
 is($current->{precipitation}{rain1hr}, undef, 'weatherflow: one-minute rain is not a one-hour total');
 is($current->{precipitation}{type}, 'rain', 'weatherflow: observation precipitation code 1 means rain');
 my $hfc = decode_json(slurp("$dir/hourlyforecast.json"))->{hourlyforecast};

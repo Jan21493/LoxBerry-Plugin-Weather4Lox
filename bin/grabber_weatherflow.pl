@@ -214,7 +214,7 @@ if ( $current ) {
 
     # https://weatherflow.github.io/Tempest/api/swagger/#!/observations/getStationObservation
     my $resCurrent = apiCall(
-        url => "$url/observations/stn/$stationid?units_temp=c&units_wind=mph&units_pressure=mb&units_distance=mi&units_precip=in&api_key=$apikey",
+        url => "$url/observations/stn/$stationid?units_temp=c&units_wind=kph&units_pressure=mb&units_distance=km&units_precip=mm&api_key=$apikey",
         maskkeys => $maskKeys,
         keyparam => 'api_key',
         info => "for location $stationid (accurate current observation data)",
@@ -269,18 +269,18 @@ if ( $current ) {
     $temperature{windChill} = undef;
     $temperature{heatIndex} = undef;
 
-    # Convert mph to km/h for Weather4Lox.
+    # Wind is already in km/h.
     my %wind;
     my $wdeg = getFormatted('%.0f', $cur, 'wind_dir');
     $wind{direction} = $wdeg;
     $wind{cardinal}  = getWindDirCardinal($wdeg);
-    $wind{speed}     = getFormattedMultiplied('%.1f', 1.609344, $cur, 'wind_avg');
-    $wind{gust}      = getFormattedMultiplied('%.1f', 1.609344, $cur, 'wind_gust');
+    $wind{speed}     = getFormatted('%.1f', $cur, 'wind_avg');
+    $wind{gust}      = getFormatted('%.1f', $cur, 'wind_gust');
 
     # precipitation
     my %precipTypes = (0 => 'none', 1 => 'rain', 2 => 'hail', 3 => 'mixed');
     my %precipitation;
-    $precipitation{rainToday}    = getFormattedMultiplied('%.2f', 25.4, $cur, 'local_day_precip_accumulation');
+    $precipitation{rainToday}    = getFormatted('%.2f', $cur, 'local_day_precip_accumulation');
     $precipitation{rain1hr}      = undef;   # precip_accumulation covers only the reporting interval
     $precipitation{probability}  = getFormatted('%.0f', $results, 'forecast', 'daily', 0, 'precip_probability');
     $precipitation{type}         = $precipTypes{$cur->{precip_type} // ''};
