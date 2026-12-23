@@ -198,7 +198,7 @@ my $location = {
     city        => $city,
     country     => $country,
     countryCode => undef,                 # not available from WeatherFlow API
-    elevation   => undef,                 # will be filled from observation if available
+    elevation   => undef,                 # will be filled from station metadata if available
     latitude    => defined $lat ? $lat + 0 : undef,
     longitude   => defined $lon ? $lon + 0 : undef,
     timezone    => $timezoneFromApi,
@@ -212,25 +212,35 @@ my $location = {
 
 if ( $current ) {
 
-    # Get current station observation from Weatherflow Server
-    # API : https://weatherflow.github.io/Tempest/api/swagger/#!/observations/getStationObservation
-    # Docs: https://apidocs.tempestwx.com/reference/get_better-forecast-1
+    # https://weatherflow.github.io/Tempest/api/swagger/#!/observations/getStationObservation
     my $resCurrent = apiCall(
-        url => "$url/observations/location?api_key=$apikey&build=175&location_id=$stationid&units_temp=c&units_wind=kph&units_pressure=mb&units_distance=km&units_precip=mm&units_other=metric&units_direction=cardinal",
+        url => "$url/observations/stn/$stationid?units_temp=c&units_wind=mph&units_pressure=mb&units_distance=mi&units_precip=in&api_key=$apikey",
         maskkeys => $maskKeys,
         keyparam => 'api_key',
         info => "for location $stationid (accurate current observation data)",
     );
 
-    my $cur = $resCurrent->{obs}->[0];
-    my $cc  = $results->{current_conditions};
-
-    # Update location elevation from observation data
-    if (defined $resCurrent->{elevation}) {
-        $location->{elevation} = $resCurrent->{elevation} + 0;
+    my $fields = getValue($resCurrent, 'ob_fields');
+    my $obs    = getValue($resCurrent, 'obs', 0);
+    unless (ref $fields eq 'ARRAY' && @$fields && ref $obs eq 'ARRAY' && @$fields == @$obs) {
+        LOGCRIT "Missing or invalid WeatherFlow station observation for location $stationid.";
+        exit 2;
     }
 
-    my $currentEpoch = $cc->{time};
+    my %observation;
+    @observation{@$fields} = @$obs;
+    my $cur = \%observation;
+    my $cc  = $results->{current_conditions};
+
+    my $elevation = getValue($results, 'station', 'elevation');
+    $location->{elevation} = $elevation + 0 if defined $elevation;
+
+    my $currentEpoch = getFormatted('%.0f', $cur, 'timestamp');
+    unless (defined $currentEpoch) {
+        LOGCRIT "Missing or invalid timestamp in WeatherFlow station observation for location $stationid.";
+        exit 2;
+    }
+
     my $dtCurrent = _epochToIso($currentEpoch, $timezone);
     LOGINF "Reading current weather data from API response into W4L structure. Observation time was $dtCurrent.";
 
@@ -252,27 +262,28 @@ if ( $current ) {
         $sunset = sprintf("%02d:%02d", $t_ss->hour, $t_ss->min);
     }
 
-    # temperature
+    # The station row does not include derived temperatures.
     my %temperature;
-    $temperature{air}       = defined $cur->{air_temperature} ? sprintf("%.1f", $cur->{air_temperature}) + 0 : undef;
-    $temperature{feelsLike} = defined $cur->{feels_like}      ? sprintf("%.1f", $cur->{feels_like}) + 0      : undef;
-    $temperature{windChill} = defined $cur->{wind_chill}      ? sprintf("%.1f", $cur->{wind_chill}) + 0      : undef;
-    $temperature{heatIndex} = defined $cur->{heat_index}      ? sprintf("%.1f", $cur->{heat_index}) + 0      : undef;
+    $temperature{air}       = getFormatted('%.1f', $cur, 'air_temp');
+    $temperature{feelsLike} = getFormatted('%.1f', $cc, 'feels_like');
+    $temperature{windChill} = undef;
+    $temperature{heatIndex} = undef;
 
-    # wind - WeatherFlow provides km/h, unit is called kph (km per hour)
+    # Convert mph to km/h for Weather4Lox.
     my %wind;
-    my $wdeg = $cur->{wind_direction};
-    $wind{direction} = defined $wdeg ? $wdeg + 0 : undef;
+    my $wdeg = getFormatted('%.0f', $cur, 'wind_dir');
+    $wind{direction} = $wdeg;
     $wind{cardinal}  = getWindDirCardinal($wdeg);
-    $wind{speed}     = defined $cur->{wind_avg}  ? sprintf("%.1f", $cur->{wind_avg}) + 0  : undef;
-    $wind{gust}      = defined $cur->{wind_gust} ? sprintf("%.1f", $cur->{wind_gust}) + 0 : undef;
+    $wind{speed}     = getFormattedMultiplied('%.1f', 1.609344, $cur, 'wind_avg');
+    $wind{gust}      = getFormattedMultiplied('%.1f', 1.609344, $cur, 'wind_gust');
 
     # precipitation
+    my %precipTypes = (0 => 'none', 1 => 'rain', 2 => 'hail', 3 => 'mixed');
     my %precipitation;
-    $precipitation{rainToday}    = defined $cur->{precip_accum_local_day} ? sprintf("%.2f", $cur->{precip_accum_local_day}) + 0 : undef;
-    $precipitation{rain1hr}      = defined $cur->{precip_accum_last_1hr} ? sprintf("%.2f", $cur->{precip_accum_last_1hr}) + 0 : undef;
-    $precipitation{probability}  = defined $results->{forecast}->{daily}->[0]->{precip_probability} ? sprintf("%.0f", $results->{forecast}->{daily}->[0]->{precip_probability}) + 0 : undef;
-    $precipitation{type}         = "none";  # not available from WeatherFlow observation
+    $precipitation{rainToday}    = getFormattedMultiplied('%.2f', 25.4, $cur, 'local_day_precip_accumulation');
+    $precipitation{rain1hr}      = undef;   # precip_accumulation covers only the reporting interval
+    $precipitation{probability}  = getFormatted('%.0f', $results, 'forecast', 'daily', 0, 'precip_probability');
+    $precipitation{type}         = $precipTypes{$cur->{precip_type} // ''};
     $precipitation{snowToday}    = undef;   # not available from WeatherFlow API
     $precipitation{snow1hr}      = undef;   # not available from WeatherFlow API
 
@@ -299,13 +310,13 @@ if ( $current ) {
         sunrise        => $sunrise,
         sunset         => $sunset,
         temperature    => \%temperature,
-        humidity       => defined $cur->{relative_humidity} ? $cur->{relative_humidity} + 0 : undef,
+        humidity       => getFormatted('%.0f', $cur, 'rh'),
         wind           => \%wind,
-        pressure       => defined $cur->{station_pressure}   ? sprintf("%.0f", $cur->{station_pressure}) + 0   : undef,
-        dewpoint       => defined $cur->{dew_point}          ? sprintf("%.1f", $cur->{dew_point}) + 0          : undef,
+        pressure       => getFormatted('%.0f', $cur, 'station_pressure'),
+        dewpoint       => getFormatted('%.1f', $cc, 'dew_point'),
         visibility     => undef,  # not available from WeatherFlow API
-        solarRadiation => defined $cur->{solar_radiation}    ? sprintf("%.1f", $cur->{solar_radiation}) + 0    : undef,
-        uvIndex        => defined $cur->{uv}                 ? sprintf("%.0f", $cur->{uv}) + 0                 : undef,
+        solarRadiation => getFormatted('%.1f', $cur, 'solar_radiation'),
+        uvIndex        => getFormatted('%.0f', $cur, 'uv'),
         precipitation  => \%precipitation,
         weatherCode    => \%weatherCode,
         cloudCover     => undef,  # not available from WeatherFlow API
