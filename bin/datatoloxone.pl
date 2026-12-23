@@ -576,8 +576,13 @@ for my $p (@periods) {
     # Check if we should send this period to MS via MQTT and UDP
     $toMS = $nxhAllowed->{$p};
 
-    LOGINF "Aggregating hourly forecasts (sum, min or max - depending on the parameter) for next $p hours (nxh${p})". ($toMS ? " and sending data to MS (as configured)." : ", but not sending data to MS (as configured).");
-
+    my $logmsg = "Aggregating hourly forecasts (sum, min or max - depending on the parameter) for next $p hours (nxh${p})";
+    if (!$toMS) {
+        LOGINF "$logmsg and sending data to MS (as configured).";
+    } else {
+        LOGDEB "$logmsg, but not sending data to MS (as configured).";
+    }
+    
     sendToLox($toMS, $doLog, formatted("%.2f", localUnit($var{prec}{$p}, MM_TO_INCH)), "nxh${p}", "prec");
     sendToLox($toMS, $doLog, formatted("%.2f", localUnit($var{snow}{$p}, CM_TO_INCH)), "nxh${p}", "snow");
     sendToLox($toMS, $doLog, formatted("%.0f", $var{sr}{$p}), "nxh${p}", "sr");
