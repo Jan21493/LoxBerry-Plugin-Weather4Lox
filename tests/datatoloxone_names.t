@@ -61,8 +61,13 @@ for my $sep ('/', '_') {
             for my $case (@cases) {
                 my ($value, @parts) = @$case;
                 my $name = join('_', @parts);
-                my $expected = defined($value) ? $value : 0;
                 sendToLox($toMS, 1, $value, @parts);
+                if (!defined $value) {
+                    is($tmpl_vars{$name}, '--', "$name is shown as missing in classic themes");
+                    push @expectedMQTT, ["$topic/" . join($sep, @parts), ''] if $toMS;
+                    next;
+                }
+                my $expected = $value;
                 is($tmpl_vars{$name}, encode_utf8($expected), "$name is available to classic themes");
                 my $escaped = $expected;
                 $escaped =~ s/&/&amp;/g;
@@ -77,7 +82,7 @@ for my $sep ('/', '_') {
             close($weatherDataHandle) or die $!;
             is($html, encode_utf8($expectedHTML), 'HTML always has underscore names and escaped UTF-8 values');
             is($sendUDPqueue, $expectedUDP, 'UDP uses underscore names and unescaped values only for toMS');
-            is_deeply(\@published, \@expectedMQTT, 'only MQTT uses the configured separator, only for toMS');
+            is_deeply(\@published, \@expectedMQTT, 'only MQTT uses the configured separator, only for toMS, and missing values are removed');
             is_deeply([sort keys %tmpl_vars], [sort map { join('_', @$_[1 .. $#$_]) } @cases],
                 'no slash-separated theme variables are registered');
         };

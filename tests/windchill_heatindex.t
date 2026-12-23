@@ -148,8 +148,8 @@ subtest 'Fahrenheit' => sub {
 
 subtest 'no temperature at all' => sub {
     my ($values) = run_script(1, [{}, { speed => 10 }], [{ air => 5 }, { speed => 10 }]);
-    is_value($values->{cur_w_ch}, 0, 'wind chill is sent as 0 as before');
-    is_value($values->{cur_hi}, 0, 'heat index is sent as 0 as before');
+    is($values->{cur_w_ch}, undef, 'no wind chill is sent');
+    is($values->{cur_hi}, undef, 'no heat index is sent');
 };
 
 done_testing();

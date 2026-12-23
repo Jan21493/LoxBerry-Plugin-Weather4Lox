@@ -396,15 +396,15 @@ if ( $daily ) {
         my @d_dewps;
         my @d_viss;
         for my $hr ( @{$resDay->{hourly}} ) {
-            push @d_pops, $hr->{chanceofrain} if $hr->{chanceofrain};
+            push @d_pops, $hr->{chanceofrain} if looks_like_number($hr->{chanceofrain});
             $d_prec += $hr->{precipMM} if $hr->{precipMM};  # 3-hourly FC, but value is in (mm/3 hours)
-            push @d_gusts, $hr->{WindGustKmph} if $hr->{WindGustKmph};
-            push @d_winds, $hr->{windspeedKmph} if $hr->{windspeedKmph};
-            push @d_winddirs, $hr->{winddirDegree} if $hr->{winddirDegree};
-            push @d_hums, $hr->{humidity} if $hr->{humidity};
-            push @d_pressures, $hr->{pressure} if $hr->{pressure};
-            push @d_dewps, $hr->{DewPointC} if $hr->{DewPointC};
-            push @d_viss, $hr->{visibility} if $hr->{visibility};
+            push @d_gusts, $hr->{WindGustKmph} if looks_like_number($hr->{WindGustKmph});
+            push @d_winds, $hr->{windspeedKmph} if looks_like_number($hr->{windspeedKmph});
+            push @d_winddirs, $hr->{winddirDegree} if looks_like_number($hr->{winddirDegree});
+            push @d_hums, $hr->{humidity} if looks_like_number($hr->{humidity});
+            push @d_pressures, $hr->{pressure} if looks_like_number($hr->{pressure});
+            push @d_dewps, $hr->{DewPointC} if looks_like_number($hr->{DewPointC});
+            push @d_viss, $hr->{visibility} if looks_like_number($hr->{visibility});
         }
         @d_pops = sort { $a <=> $b } @d_pops;
         @d_gusts = sort { $a <=> $b } @d_gusts;
@@ -444,18 +444,18 @@ if ( $daily ) {
         my %windMax;
         $windMax{direction} = undef;  # no separate max wind direction from wttr.in
         $windMax{cardinal}  = undef;
-        $windMax{speed}     = $d_gusts[-1] ? sprintf("%.0f", $d_gusts[-1]) + 0 : undef;
+        $windMax{speed}     = defined $d_gusts[-1] ? sprintf("%.0f", $d_gusts[-1]) + 0 : undef;
         $windMax{gust}      = undef;
 
         # humidity
         my %humidity;
         $humidity{avg} = defined $d_humavg ? sprintf("%.0f", $d_humavg) + 0 : undef;
-        $humidity{max} = $d_hums[-1] ? sprintf("%.0f", $d_hums[-1]) + 0 : undef;
-        $humidity{min} = $d_hums[0]  ? sprintf("%.0f", $d_hums[0]) + 0  : undef;
+        $humidity{max} = defined $d_hums[-1] ? sprintf("%.0f", $d_hums[-1]) + 0 : undef;
+        $humidity{min} = defined $d_hums[0]  ? sprintf("%.0f", $d_hums[0]) + 0  : undef;
 
         # precipitation
         my %precipitation;
-        $precipitation{probability} = $d_pops[-1] ? sprintf("%.0f", $d_pops[-1]) + 0 : undef;
+        $precipitation{probability} = defined $d_pops[-1] ? sprintf("%.0f", $d_pops[-1]) + 0 : undef;
         $precipitation{rainHigh}    = $d_prec > 0 ? sprintf("%.2f", $d_prec) + 0 : undef;
         $precipitation{rainLow}     = undef;
         $precipitation{snowHigh}    = defined $resDay->{totalSnow_cm} && $resDay->{totalSnow_cm} > 0
