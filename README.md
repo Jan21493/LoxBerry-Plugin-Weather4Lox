@@ -92,6 +92,15 @@ classic theme variables always use underscores (for example `cur_loc_n`).
 The structured MQTT topics setting only changes MQTT names (`cur/loc/n`
 instead of `cur_loc_n`), preserving underscores within fields such as `we_des`.
 Run `prove tests/datatoloxone_names.t` to check name separation without LoxBerry.
+
+Values that a weather service does not deliver are not sent to Loxone, neither
+via MQTT and UDP nor on `weatherdata.html`, because 0 would look like a real
+measurement. With MQTT, an empty retained message also removes the previous value
+from the broker. Rain and snow are the exception: some services leave them out in
+dry weather, so they are sent as 0. The aggregated `nxhN` values are only sent if
+at least one hour delivers them. Run `prove tests/missing_values.t` to check this
+without LoxBerry.
+
 Classic theme previews in `show.cgi` also retain the selected iconset directory;
 run `prove tests/show_template_vars.t` to check preview variable substitution.
 Run `prove -v tests/datatoloxone_output.t`
