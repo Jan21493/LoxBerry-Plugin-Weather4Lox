@@ -48,6 +48,10 @@ my $pcfg = new Config::Simple("$lbpconfigdir/weather4lox.cfg");
 
 my $file = "/dev/shm/pwscatchupload_w4l.json";
 
+# The PWSCatchUpload plugin writes the file with every upload of the station. If the station stops
+# sending, the file just stays there. Same limit as for the stale flag of own weather stations.
+my $maxAge = 10 * 60; # seconds
+
 # names for JSON
 my $grabberFile     = basename(__FILE__);
 my $grabberLabel    = "WU PWS Upload Catcher";
@@ -96,6 +100,22 @@ if (!$json) {
 # Decode JSON response
 my $resCurrent = JSON::PP->new->utf8->decode($json);
 
+# Do not overwrite the data of the weather service with old values if the station does not send anymore
+my $currentEpoch = getFormatted('%.0f', $resCurrent, 'cur_date') // 0;
+my $dtCurrent = _epochToIso($currentEpoch, $timezone);
+if (time() - $currentEpoch > $maxAge) {
+    LOGCRIT "The last upload of the weather station was at $dtCurrent. The data is too old and will not be used.";
+    exit 2;
+}
+
+# Returns undef if the station does not deliver the value. PWSCatchUpload omits missing values. Stations may
+# also upload -9999 for a missing value, which PWSCatchUpload converts like a real one (e.g. to -5572.78 C).
+sub stationValue {
+    my ($fmt, $key, $min) = @_;
+    my $value = getFormatted($fmt, $resCurrent, $key);
+    return defined $value && $value >= $min ? $value : undef;
+}
+
 # Read existing current.json envelope
 my $weatherKey = "current";
 my $envelope = readJsonFile($lbplogdir, $weatherKey);
@@ -103,35 +123,44 @@ my $cur = $envelope->{$weatherKey} // {};
 
 LOGDEB "Adding $grabberLabel data to $weatherKey weather data (existing values for same keys will be overwritten).";
 
-my $t = localtime($resCurrent->{cur_date});
-LOGINF "Saving new Data for Timestamp $t to database.";
+LOGINF "Local observation time was $dtCurrent (epoch: $currentEpoch)";
+
+# time
+$cur->{time}{datetime}   = $dtCurrent;                                       # cur_date_des - is always in local time of Loxberry
+$cur->{time}{epoch}      = $currentEpoch;                                    # cur_date     - is always in UNIX epoch time
+
+# All values are only set if defined, otherwise we might overwrite existing valid data with undefined values
 
 # Temperature
-my $temp = getFormatted('%.1f', $resCurrent, 'cur_tt');
+my $temp = stationValue('%.1f', 'cur_tt', -100);
 $cur->{temperature}{air} = $temp if defined $temp;                           # cur_tt - air temperature (C)
 
-# Wind chill
-my $windChill = getFormatted('%.1f', $resCurrent, 'cur_w_ch');
-if (defined $windChill && defined $temp && abs($windChill - $temp) > 0.1 || !defined $cur->{temperature}{windChill}) {
+# Wind chill is only relevant if it differs significantly from the actual temperature
+my $windChill = stationValue('%.1f', 'cur_w_ch', -100);
+if (defined $windChill && (defined $temp && abs($windChill - $temp) > 0.1 || !defined $cur->{temperature}{windChill})) {
     $cur->{temperature}{windChill} = $windChill;                             # cur_w_ch - wind chill (C)
 }
 
 # Wind data
-my $windDir = getFormatted('%.0f', $resCurrent, 'cur_w_dir');
+my $windDir = stationValue('%.0f', 'cur_w_dir', 0);
 if (defined $windDir) {
-    $cur->{wind} = {
-        direction  => $windDir,                                                     # cur_w_dir    - wind direction (degree)
-        cardinal   => getWindDirCardinal($windDir),                                 # to calculate cur_w_dirdes - wind direction description
-        speed      => getFormatted('%.2f', $resCurrent, 'cur_w_sp'),                # cur_w_sp - wind speed (km/h)
-        gust       => getFormatted('%.2f', $resCurrent, 'cur_w_gu'),                # cur_w_gu - wind gust (km/h)
-    };
+    $cur->{wind}{direction} = $windDir;                                      # cur_w_dir - wind direction (degree)
+    $cur->{wind}{cardinal}  = getWindDirCardinal($windDir);                  # to calculate cur_w_dirdes - wind direction description
 }
+my $windSpeed = stationValue('%.2f', 'cur_w_sp', 0);
+$cur->{wind}{speed} = $windSpeed if defined $windSpeed;                      # cur_w_sp - wind speed (km/h)
+my $windGust = stationValue('%.2f', 'cur_w_gu', 0);
+$cur->{wind}{gust} = $windGust if defined $windGust;                         # cur_w_gu - wind gust (km/h)
 
 # Other weather data
-$cur->{humidity}        = getFormatted('%.1f', $resCurrent, 'cur_hu');              # cur_hu - humidity (%)
-$cur->{pressure}        = getFormatted('%.0f', $resCurrent, 'cur_pr');              # cur_pr - air pressure (hPa)
-$cur->{dewpoint}        = getFormatted('%.1f', $resCurrent, 'cur_dp');              # cur_dp - dew point (C)
-$cur->{solarRadiation}  = getFormatted('%.0f', $resCurrent, 'cur_sr');              # cur_sr - solar radiation (W/m2)
+my $humidity = stationValue('%.1f', 'cur_hu', 0);
+$cur->{humidity} = $humidity if defined $humidity;                           # cur_hu - humidity (%)
+my $pressure = stationValue('%.0f', 'cur_pr', 1);
+$cur->{pressure} = $pressure if defined $pressure;                           # cur_pr - air pressure (hPa)
+my $dewpoint = stationValue('%.1f', 'cur_dp', -100);
+$cur->{dewpoint} = $dewpoint if defined $dewpoint;                           # cur_dp - dew point (C)
+my $solarRadiation = stationValue('%.0f', 'cur_sr', 0);
+$cur->{solarRadiation} = $solarRadiation if defined $solarRadiation;         # cur_sr - solar radiation (W/m2)
 
 # Add grabber metadata
 my $generatedAt = _epochToIso(time(), $timezone);
