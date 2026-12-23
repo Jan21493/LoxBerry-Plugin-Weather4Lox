@@ -446,7 +446,7 @@ Same structure as `current.wind`:
 ## hourlyobservations.json and dailyobservations.json
 
 Values of the last hours and days. `bin/observations.pl` writes them after every
-run of `fetch.pl` if `RECORDOBS=1` is set in `[SERVER]`. The entries have the
+run of `fetch.pl` if the recording is switched on. The entries have the
 structure of the hourly and daily forecast with these differences:
 
 | Field | File | Description |

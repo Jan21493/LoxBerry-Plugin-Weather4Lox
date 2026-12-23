@@ -52,7 +52,8 @@ require "$lbpbindir/weather4lox_log.pl";
 my $version = LoxBerry::System::pluginversion();
 
 my $pcfg     = new Config::Simple("$lbpconfigdir/weather4lox.cfg");
-my $backfill = $pcfg->param("SERVER.BACKFILLOBS") // 1;
+# 0: "calculate from current data only", otherwise missing hours are filled
+my $backfill = ($pcfg->param("SERVER.CRON_OBS") // '') ne '0';
 
 my $label = "Observations";
 my $hourlyMax = 72;                       # hours in hourlyobservations.json
@@ -61,8 +62,10 @@ my $retryInterval = 1800;                 # ... or if there was no answer
 
 # Commandline options
 my $verbose = '';
+my $fillNow = '';                         # fill missing hours now, no matter when the last query was
 GetOptions ('verbose' => \$verbose,
             'quiet'   => sub { $verbose = 0 },
+            'fill'    => \$fillNow,
             );
 
 # Create a logging object
@@ -127,7 +130,7 @@ if ($finished) {
 ##########################################################################
 
 my $missing = missing_hours($finished ? [@$rows, $finished] : $rows, $now);
-if ($backfill && $missing && $now - ($state->{backfill} // 0) >= $backfillInterval) {
+if ($missing && ($fillNow || ($backfill && $now - ($state->{backfill} // 0) >= $backfillInterval))) {
     my $location = $envelope->{location} // {};
     my ($latitude, $longitude) = @$location{qw(latitude longitude)};
     ($latitude, $longitude) = map { scalar $pcfg->param("SERVER.$_") } qw(COORDLAT COORDLONG)

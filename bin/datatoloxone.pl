@@ -599,7 +599,7 @@ for my $p (@periods) {
 
 # Recorded values of the last hours and days, the counterpart of nxhN (see bin/observations.pl):
 # lxhN = the running hour and the N hours before, lxdN = the last N complete days without today
-if ($pcfg->param("SERVER.RECORDOBS")) {
+if ($pcfg->param("SERVER.USEWEATHEROBS")) {
     LOGINF "--------------------------------------------------------------------------------";
     LOGINF "Sending recorded values of the last hours and days to Loxone ...";
     for my $set (['lxh', 'hourlyobservations', 'hour', $lxhAllowed, \@LXH_PERIODS],

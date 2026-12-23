@@ -40,15 +40,11 @@ my $pcfg = new Config::Simple("$lbpconfigdir/weather4lox.cfg");
 my $service = $pcfg->param("SERVER.WEATHERSERVICE");
 my $servicedfc;
 my $servicehfc;
-my $serviceobs;
 if ( $pcfg->param("SERVER.USEALTERNATEDFC") ) {
     $servicedfc = $pcfg->param("SERVER.WEATHERSERVICEDFC");
 }
 if ( $pcfg->param("SERVER.USEALTERNATEHFC") ) {
     $servicehfc = $pcfg->param("SERVER.WEATHERSERVICEHFC");
-}
-if ( $pcfg->param("SERVER.USEWEATHEROBS") ) {
-    $serviceobs = $pcfg->param("SERVER.WEATHERSERVICEOBS");
 }
 
 # Commandline options
@@ -101,7 +97,7 @@ my $maskkeys_opt = '';
 if ($maskkeys) {
     $maskkeys_opt = "--maskkeys";
 } 
-LOGINF "Weather4Lox Fetch - masking API keys is " . ($maskkeys ? "enabled" : "disabled") . ", include observations is " . ($includeObs ? "enabled" : "disabled") . ".";
+LOGINF "Weather4Lox Fetch - masking API keys is " . ($maskkeys ? "enabled" : "disabled") . ", filling missing observations now is " . ($includeObs ? "enabled" : "disabled") . ".";
 
 ##########################################################################
 # Run a grabber (or datatoloxone.pl) as an external process and log a clear
@@ -195,21 +191,6 @@ if( !$cronjob || ( $cronjob && $alternate ) ){
         }
     }
 }
-# only execute when fetch.pl is called with includeObs flag, either directly or with cronjob
-# reason: observations are quite expensive, so flag is needed to avoid running it with every manual fetch
-if( $includeObs ) {
-    LOGINF "Fetch  weather observations ...";
-    # Add option for observations grabber
-    my $service_opt = "--observations";
-
-    if (-e "$lbpbindir/grabber_$serviceobs.pl") {
-        LOGINF "Starting Grabber grabber_$serviceobs.pl $service_opt $verbose_opt $maskkeys_opt";
-        run_grabber("$lbpbindir/grabber_$serviceobs.pl $service_opt $verbose_opt $maskkeys_opt", "grabber_$serviceobs.pl");
-    } else {
-        LOGCRIT "Cannot find grabber script for service $serviceobs.";
-        exit (1);
-    }
-}
 
 # execute when fetch.pl is called directly or with cronjob and default or alternate flag
 if( !$cronjob || ( $cronjob && $airquality) ) {
@@ -272,10 +253,12 @@ if( !$cronjob || ( $cronjob && $own ) ) {
     }
 }
 
-# Record the current values for the last hours and days
-if ( $pcfg->param("SERVER.RECORDOBS") ) {
-    LOGINF "Starting script observations.pl $verbose_opt";
-    run_grabber("$lbpbindir/observations.pl $verbose_opt", "observations.pl");
+# Record the current values for the last hours and days. With includeObs (switch for the manual fetch)
+# missing hours are filled now, otherwise observations.pl decides when.
+if ( $pcfg->param("SERVER.USEWEATHEROBS") ) {
+    my $fill_opt = $includeObs ? "--fill" : "";
+    LOGINF "Starting script observations.pl $fill_opt $verbose_opt";
+    run_grabber("$lbpbindir/observations.pl $fill_opt $verbose_opt", "observations.pl");
 }
 
 # Data to Loxone

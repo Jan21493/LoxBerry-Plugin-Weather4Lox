@@ -51,16 +51,17 @@ rollback and the CGI endpoint against an isolated LoxBerry test environment.
 
 ## Recording of the last hours and days
 
-With `RECORDOBS=1` in `[SERVER]` of `weather4lox.cfg` the current values are
-recorded, no matter which weather service or station delivers them. The running
-hour is kept on the RAM disk and stored in a SQLite database once per hour.
-Rain is calculated from the daily amount, so it does not depend on the interval.
+The current values can be recorded, no matter which weather service or station
+delivers them. The running hour is kept on the RAM disk and stored in a SQLite
+database once per hour. Rain is calculated from the daily amount, so it does not
+depend on the interval.
 
-- `SENDLXH=4;24`: send the values of the last hours (1, 4, 8, 12, 16, 24, 32, 40, 48), e.g. `lxh24_prec`
-- `SENDLXD=1;3`: send the values of the last complete days (1, 2, 3, 5, 7, 14, 30), e.g. `lxd3_prec`
-- `BACKFILLOBS=1` (default): hours without a recording, e.g. before the first
-  start, are filled with values of the weather model of Open-Meteo. The
-  coordinates are sent to Open-Meteo for this. Recorded hours are never overwritten.
+- Server Settings: switch the recording on (`USEWEATHEROBS`) and choose what
+  happens with hours without a recording, e.g. before the first start. They can be
+  filled with values of the weather model of Open-Meteo (`CRON_OBS=24`), which needs
+  the coordinates, or stay empty (`CRON_OBS=0`). Recorded hours are never overwritten.
+- Send to Miniserver: `lxhN` are the last N hours, e.g. `lxh24_prec`, and `lxdN` the
+  last N complete days, e.g. `lxd3_prec` (`SENDLXH`, `SENDLXD`)
 
 Check `lxhN_hours` before using a sum: it is the number of hours that have data.
 Run `prove -v tests/observations.t` for the rules (needs `DBD::SQLite` for the
