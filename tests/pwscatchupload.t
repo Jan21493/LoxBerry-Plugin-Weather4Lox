@@ -61,7 +61,7 @@ local $ENV{PERL5LIB} = "$dir/sdk";
 my $now = time();
 my %service = (
     time           => { datetime => '2026-12-23T08:00:00+01:00', epoch => $now - 3000 },
-    temperature    => { air => 15, windChill => 14 },
+    temperature    => { air => 15, windChill => 14, heatIndex => 16 },
     wind           => { direction => 90, cardinal => 'E', speed => 10, gust => 20 },
     humidity       => 40,
     pressure       => 1013,
@@ -95,7 +95,7 @@ subtest 'station with all sensors' => sub {
         cur_w_gu => 3.6, cur_hu => 81, cur_pr => 1002.4, cur_dp => -1.7, cur_sr => 0);
     is($rc, 0, 'exit code');
     is_kept($cur, {
-        temperature => { air => 1.2, windChill => -2.5 },
+        temperature => { air => 1.2, windChill => -2.5, heatIndex => undef },
         wind => { direction => 0, cardinal => 'N', speed => 0, gust => 3.6 },
         humidity => 81, pressure => 1002, dewpoint => -1.7, solarRadiation => 0,
     }, 'all values are taken over, also 0');
@@ -108,13 +108,14 @@ subtest 'station with all sensors' => sub {
 subtest 'station with a thermometer only' => sub {
     my ($cur, undef, $rc) = grab(cur_tt => 3);
     is($rc, 0, 'exit code');
-    is_kept($cur, { temperature => { air => 3, windChill => 14 } }, 'only the temperature is changed');
+    is_kept($cur, { temperature => { air => 3, windChill => undef, heatIndex => undef } },
+        'only the temperature is changed, wind chill and heat index of the old temperature are removed');
 };
 
 subtest 'station without wind vane' => sub {
     my ($cur) = grab(cur_tt => 3, cur_w_sp => 7.5);
     is_kept($cur, {
-        temperature => { air => 3, windChill => 14 },
+        temperature => { air => 3, windChill => undef, heatIndex => undef },
         wind => { direction => 90, cardinal => 'E', speed => 7.5, gust => 20 },
     }, 'the speed is used, direction and gust stay');
 };

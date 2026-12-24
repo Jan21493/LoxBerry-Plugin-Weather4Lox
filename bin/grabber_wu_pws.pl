@@ -165,21 +165,8 @@ my $temp = getFormatted('%.1f', $resCurrent, 'observations', 0, 'metric', 'temp'
 my $windChill = getFormatted('%.1f', $resCurrent, 'observations', 0, 'metric', 'windChill');
 my $heatIndex = getFormatted('%.1f', $resCurrent, 'observations', 0, 'metric', 'heatIndex');
 
-# Only set temperature if it is defined, otherwise we might overwrite existing valid data with undefined values
-if (defined $temp) {
-    LOGDEB "Adding/overwriting temperature/air with $temp degC.";
-    $cur->{temperature}{air} = $temp;                                                              # cur_tt        - hourly max temperature (°C)
-}
-# Windchill is only relevant if it differs significantly from the actual temperature
-if (defined $windChill && defined $temp && abs($windChill - $temp) > 0.1 || !defined $cur->{temperature}{windChill}) {
-    LOGDEB "Adding/overwriting temperature/windChill with $windChill degC.";
-    $cur->{temperature}{windChill} = $windChill;                                                   # cur_w_ch      - min feels-like temperature, same as cur_w_ch  - wind chill (feel)
-}
-# Heat index is only relevant if it differs significantly from the actual temperature
-if (defined $heatIndex && defined $temp && abs($heatIndex - $temp) > 0.1 || !defined $cur->{temperature}{heatIndex}) {
-    LOGDEB "Adding/overwriting temperature/heatIndex with $heatIndex degC.";
-    $cur->{temperature}{heatIndex} = $heatIndex;                                                   # cur_hi        - heat index (°C)
-}
+# cur_tt, cur_tt_fl, cur_w_ch and cur_hi - only values that the station delivers replace those of the weather service
+setStationTemperatures($cur, air => $temp, windChill => $windChill, heatIndex => $heatIndex);
 
 # wind data
 my $windDir = getFormatted('%.0f', $resCurrent, 'observations', 0, 'winddir');

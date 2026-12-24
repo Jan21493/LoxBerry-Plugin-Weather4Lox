@@ -651,6 +651,94 @@ sub timeToSec {
 }
 
 ##########################################################################
+# Get the wind chill (JAG/TI formula of the US and Canadian weather services, 2001)
+# Parameters:
+#   $temp   - air temperature in °C
+#   $speed  - wind speed in km/h
+# Returns:
+#   wind chill in °C, rounded to one decimal. It is the air temperature from 10 °C on and if there is hardly any
+#   wind (up to 4.8 km/h). undef if a value for the calculation is missing.
+
+sub getWindChill {
+    my ($temp, $speed) = @_;
+    return undef unless defined $temp;
+    return $temp if $temp >= 10;
+    return undef unless defined $speed;
+    return $temp if $speed <= 4.8;
+
+    my $factor = $speed ** 0.16;
+    return sprintf('%.1f', 13.12 + 0.6215 * $temp - 11.37 * $factor + 0.3965 * $temp * $factor) + 0;
+}
+
+##########################################################################
+# Get the heat index (Rothfusz formula of the US weather service)
+# Parameters:
+#   $temp      - air temperature in °C
+#   $humidity  - relative humidity in %
+# Returns:
+#   heat index in °C, rounded to one decimal. It is the air temperature below 26.7 °C (80 °F) and below 40 %
+#   humidity. undef if a value for the calculation is missing.
+
+sub getHeatIndex {
+    my ($temp, $humidity) = @_;
+    return undef unless defined $temp;
+    return $temp if $temp < 26.7;
+    return undef unless defined $humidity;
+    return $temp if $humidity < 40;
+
+    my ($t, $r) = ($temp * 1.8 + 32, $humidity);   # The formula needs °F
+    my $index = -42.379 + 2.04901523 * $t + 10.14333127 * $r - 0.22475541 * $t * $r - 6.83783e-3 * $t ** 2
+        - 5.481717e-2 * $r ** 2 + 1.22874e-3 * $t ** 2 * $r + 8.5282e-4 * $t * $r ** 2 - 1.99e-6 * $t ** 2 * $r ** 2;
+    $index = sprintf('%.1f', ($index - 32) / 1.8) + 0;
+    return $index > $temp ? $index : $temp;        # slightly below the air temperature at 26.7 °C and 40 %
+}
+
+##########################################################################
+# Feels-like temperature, wind chill and heat index in degrees Celsius. Many services do not deliver all of them.
+# Missing values are calculated, wind chill and heat index with the common formulas.
+# Parameter:
+#   entry: current weather or an entry of the hourly forecast
+# Returns undef if a value for the calculation is missing.
+sub windChill {
+    my ($entry) = @_;
+    return $entry->{temperature}{windChill} // getWindChill($entry->{temperature}{air}, $entry->{wind}{speed});
+}
+
+sub heatIndex {
+    my ($entry) = @_;
+    return $entry->{temperature}{heatIndex} // getHeatIndex($entry->{temperature}{air}, $entry->{humidity});
+}
+
+# There is no common formula for the feels-like temperature. Without a value of the service this is the wind chill
+# if it is cold, the heat index if it is hot, and the air temperature in between.
+sub feelsLike {
+    my ($entry) = @_;
+    my $air = $entry->{temperature}{air};
+    return $entry->{temperature}{feelsLike} // (defined $air && $air < 10 ? windChill($entry) : heatIndex($entry));
+}
+
+##########################################################################
+# Take over the temperatures of a weather station into the current weather
+# Parameters:
+#   $cur     - current weather with the values of the weather service
+#   %values  - air, feelsLike, windChill and heatIndex in °C, undef if the station does not deliver them
+#
+# Wind chill and heat index belong to an air temperature. If the station replaces the air temperature without
+# delivering them, the values for the old temperature are removed. datatoloxone.pl then calculates new ones.
+
+sub setStationTemperatures {
+    my ($cur, %values) = @_;
+    if (defined $values{air}) {
+        $cur->{temperature}{$_} = undef for qw(windChill heatIndex);
+    }
+    for my $name (grep { defined $values{$_} } qw(air feelsLike windChill heatIndex)) {
+        LOGDEB("Adding/overwriting temperature/$name with $values{$name} degC.");
+        $cur->{temperature}{$name} = $values{$name};
+    }
+    return;
+}
+
+##########################################################################
 # Converts time from Unix epoch to Loxone epoch time (seconds since 01.01.2009)
 # Parameter:
 #   time:      numeric unix epoch timestamp

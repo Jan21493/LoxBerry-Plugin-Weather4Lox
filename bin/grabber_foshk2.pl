@@ -115,31 +115,11 @@ $cur->{time}{epoch}      = $currentEpoch;                                      #
 
 # real (air) temperature, feels like / wind chill
 my $temp      = getFormatted('%.1f', $results, 'tempc');
-# Only set temperature if it is defined, otherwise we might overwrite existing valid data with undefined values
-if (defined $temp) {
-    LOGDEB "Adding/overwriting temperature/air with $temp degrees Celsius.";
-    $cur->{temperature}{air}   = $temp;                                        # cur_tt  - air temperature (°C)
-}
-
-# feels like temperature
 my $feelsLike = getFormatted('%.1f', $results, 'feelslikec');
-if (defined $feelsLike && (defined $temp && abs($feelsLike - $temp) > 0.1 || !defined $cur->{temperature}{feelsLike})) {
-    $cur->{temperature}{feelsLike} = $feelsLike;                               # cur_tt_fl - feels like temperature (°C)
-}
-
-# Windchill is only relevant if it differs significantly from the actual temperature
 my $windChill = getFormatted('%.1f', $results, 'windchillc');
-if (defined $windChill && (defined $temp && abs($windChill - $temp) > 0.1 || !defined $cur->{temperature}{windChill})) {
-    LOGDEB "Adding/overwriting temperature/windChill with $windChill degrees Celsius.";
-    $cur->{temperature}{windChill} = $windChill;                               # cur_w_ch / cur_tt_fl - wind chill (°C)
-}
-
-# Heat index is only relevant if it differs significantly from the actual temperature
 my $heatIndex = getFormatted('%.1f', $results, 'heatindexc');
-if (defined $heatIndex && (defined $temp && abs($heatIndex - $temp) > 0.1 || !defined $cur->{temperature}{heatIndex})) {
-    LOGDEB "Adding/overwriting temperature/heatIndex with $heatIndex degrees Celsius.";
-    $cur->{temperature}{heatIndex} = $heatIndex;                               # cur_hi - heat index (°C)
-}
+# cur_tt, cur_tt_fl, cur_w_ch and cur_hi - only values that the station delivers replace those of the weather service
+setStationTemperatures($cur, air => $temp, feelsLike => $feelsLike, windChill => $windChill, heatIndex => $heatIndex);
 
 # wind data
 my $windDir = getFormatted('%.0f', $results, 'winddir');
