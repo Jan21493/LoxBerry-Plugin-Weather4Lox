@@ -114,10 +114,10 @@ Run `prove tests/datatoloxone_names.t` to check name separation without LoxBerry
 
 `datatoloxone.pl` remembers the MQTT topics it has sent in `mqtt_topics.json` in the
 data directory. After a change of the top-level topic, the structured topics setting or
-the selected `dfcN`, `hfcN` and `nxhN`, the next run removes the topics that are no longer
-used from the broker. Topics are never removed just because data is missing, and topics
-from the time before this file existed are not known. Run `prove tests/mqtt_topics.t` to
-check this without LoxBerry.
+the selected `dfcN`, `hfcN`, `nxhN`, `lxhN` and `lxdN`, or when the recording is switched
+off, the next run removes the topics that are no longer used from the broker. Topics are
+never removed just because data is missing, and topics from the time before this file
+existed are not known. Run `prove tests/mqtt_topics.t` to check this without LoxBerry.
 
 Values that a weather service does not deliver are not sent to Loxone, neither
 via MQTT and UDP nor on `weatherdata.html`, because 0 would look like a real

@@ -612,19 +612,17 @@ if ($pcfg->param("SERVER.USEWEATHEROBS")) {
         $doLog = 1;
         for my $p (@$periods) {
             my $sum = summary($entries, $unit, $p);
+            # A sum without data stays undefined: 0 mm would mean that it was dry
             my $send = sub {
-                my ($name, $format, $value, $factor, $offset) = @_;
-                # Without data nothing is sent: 0 mm would mean that it was dry
-                return unless defined $value;
-                $value = $value * $factor + ($offset // 0) if !$metric && defined $factor;
-                sendToLox($allowed->{$p}, $doLog, sprintf($format, $value), "${prefix}$p", $name);
+                my ($name, $format, $value) = @_;
+                sendToLox($allowed->{$p}, $doLog, formatted($format, $value), "${prefix}$p", $name);
             };
-            $send->("prec",   "%.2f", $sum->{prec}, MM_TO_INCH);
-            $send->("snow",   "%.2f", $sum->{snow}, CM_TO_INCH);
+            $send->("prec",   "%.2f", localUnit($sum->{prec}, MM_TO_INCH));
+            $send->("snow",   "%.2f", localUnit($sum->{snow}, CM_TO_INCH));
             $send->("sr",     "%.0f", $sum->{sr});
-            $send->("ttmin",  "%.1f", $sum->{ttmin},  C_TO_F_FACTOR, C_TO_F_OFFSET);
-            $send->("ttmax",  "%.1f", $sum->{ttmax},  C_TO_F_FACTOR, C_TO_F_OFFSET);
-            $send->("ttmean", "%.1f", $sum->{ttmean}, C_TO_F_FACTOR, C_TO_F_OFFSET);
+            $send->("ttmin",  "%.1f", localUnit($sum->{ttmin},  C_TO_F_FACTOR, C_TO_F_OFFSET));
+            $send->("ttmax",  "%.1f", localUnit($sum->{ttmax},  C_TO_F_FACTOR, C_TO_F_OFFSET));
+            $send->("ttmean", "%.1f", localUnit($sum->{ttmean}, C_TO_F_FACTOR, C_TO_F_OFFSET));
             $send->("hours",  "%d",   $sum->{hours});       # hours with data
             $send->("model",  "%d",   $sum->{model});       # hours of them that are not measured
             $doLog = 0;
@@ -1263,10 +1261,13 @@ sub cleanupMQTT {
 
     # Outside of the log directory, because the values in the broker survive a restart as well
     my $topicsFile = "$lbpdatadir/mqtt_topics.json";
+    my $recording = $pcfg->param("SERVER.USEWEATHEROBS");
     my ($obsolete, $state, $changed) = update_topics(read_state($topicsFile), $topic, $mqttsep, [keys %mqttPublished], {
         dfc => { map { ($_ - 1 => 1) } keys %$dfcAllowed },     # setting starts with 1 for today (dfc0)
         hfc => $hfcAllowed,
         nxh => $nxhAllowed,
+        lxh => $recording ? $lxhAllowed : {},
+        lxd => $recording ? $lxdAllowed : {},
     });
     return() if !$changed;
 
