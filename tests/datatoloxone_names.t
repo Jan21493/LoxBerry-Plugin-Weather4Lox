@@ -10,7 +10,7 @@ open(my $sourceFile, '<', "$FindBin::Bin/../bin/datatoloxone.pl") or die $!;
 my $source = do { local $/; <$sourceFile> };
 close($sourceFile) or die $!;
 
-our ($mqttsep, $sendUDP, $sendUDPqueue, $sendMQTT, $mqtt, $topic, %tmpl_vars);
+our ($mqttsep, $sendUDP, $sendUDPqueue, $sendMQTT, $mqtt, $topic, %tmpl_vars, %mqttPublished);
 my ($weatherDataHandle, $weatherDataTemp);
 my (@published, @logs);
 
