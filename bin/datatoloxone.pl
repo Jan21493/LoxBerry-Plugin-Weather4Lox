@@ -291,24 +291,24 @@ sendToLox($toMS, $doLog, $location->{countryCode}, "cur", "loc", "ccode");
 sendToLox($toMS, $doLog, $location->{latitude}, "cur", "loc", "lat");
 sendToLox($toMS, $doLog, $location->{longitude}, "cur", "loc", "long");
 sendToLox($toMS, $doLog, $location->{elevation}, "cur", "loc", "el");
-sendToLox($toMS, $doLog, !$metric ? $cur->{temperature}{air}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{temperature}{air}, "cur", "tt");
-sendToLox($toMS, $doLog, !$metric ? $cur->{temperature}{feelsLike}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{temperature}{feelsLike}, "cur", "tt_fl");
+sendToLox($toMS, $doLog, localUnit($cur->{temperature}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt");
+sendToLox($toMS, $doLog, localUnit($cur->{temperature}{feelsLike}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt_fl");
 sendToLox($toMS, $doLog, $cur->{humidity}, "cur", "hu");
 sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($cur->{wind}{direction})} // '-', "cur", "w_dirdes");
 sendToLox($toMS, $doLog, $cur->{wind}{direction}, "cur", "w_dir");
-sendToLox($toMS, $doLog, !$metric ? $cur->{wind}{speed}*KMH_TO_MPH : $cur->{wind}{speed}, "cur", "w_sp");
-sendToLox($toMS, $doLog, !$metric ? $cur->{wind}{gust}*KMH_TO_MPH : $cur->{wind}{gust}, "cur", "w_gu");
-sendToLox($toMS, $doLog, !$metric ? $cur->{temperature}{windChill}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{temperature}{windChill}, "cur", "w_ch");
-sendToLox($toMS, $doLog, !$metric ? $cur->{pressure}*HPA_TO_INHG : $cur->{pressure}, "cur", "pr");
-sendToLox($toMS, $doLog, !$metric ? $cur->{dewpoint}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{dewpoint}, "cur", "dp");
-sendToLox($toMS, $doLog, !$metric ? $cur->{visibility}*KMH_TO_MPH : $cur->{visibility}, "cur", "vis");
+sendToLox($toMS, $doLog, localUnit($cur->{wind}{speed}, KMH_TO_MPH), "cur", "w_sp");
+sendToLox($toMS, $doLog, localUnit($cur->{wind}{gust}, KMH_TO_MPH), "cur", "w_gu");
+sendToLox($toMS, $doLog, localUnit(windChill($cur->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "w_ch");
+sendToLox($toMS, $doLog, localUnit($cur->{pressure}, HPA_TO_INHG), "cur", "pr");
+sendToLox($toMS, $doLog, localUnit($cur->{dewpoint}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "dp");
+sendToLox($toMS, $doLog, localUnit($cur->{visibility}, KMH_TO_MPH), "cur", "vis");
 sendToLox($toMS, $doLog, $cur->{solarRadiation}, "cur", "sr");
-sendToLox($toMS, $doLog, !$metric ? $cur->{temperature}{heatIndex}*C_TO_F_FACTOR+C_TO_F_OFFSET : $cur->{temperature}{heatIndex}, "cur", "hi");
+sendToLox($toMS, $doLog, localUnit(heatIndex($cur->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "hi");
 sendToLox($toMS, $doLog, $cur->{uvIndex}, "cur", "uvi");
 sendToLox($toMS, $doLog, $cur->{precipitation}{probability}, "cur", "pop");
-sendToLox($toMS, $doLog, !$metric ? $cur->{precipitation}{rainToday}*MM_TO_INCH : $cur->{precipitation}{rainToday}, "cur", "prec_today");
-sendToLox($toMS, $doLog, !$metric ? $cur->{precipitation}{rain1hr}*MM_TO_INCH : $cur->{precipitation}{rain1hr}, "cur", "prec_1hr");
-sendToLox($toMS, $doLog, !$metric ? $cur->{precipitation}{snowToday}*CM_TO_INCH : $cur->{precipitation}{snowToday}, "cur", "snow");
+sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rainToday} // 0, MM_TO_INCH), "cur", "prec_today");
+sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rain1hr} // 0, MM_TO_INCH), "cur", "prec_1hr");
+sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{snowToday} // 0, CM_TO_INCH), "cur", "snow");
 sendToLox($toMS, $doLog, $cur->{weatherCode}{weather4lox}, "cur", "we_icon");
 sendToLox($toMS, $doLog, w4l_to_oldW4lCode($cur->{weatherCode}{weather4lox}), "cur", "we_code");
 sendToLox($toMS, $doLog, $cur->{weatherCode}{loxone}, "cur", "we_code_lox");
@@ -317,8 +317,8 @@ sendToLox($toMS, $doLog, $cur->{moon}{percent}, "cur", "moon_p");
 sendToLox($toMS, $doLog, $cur->{moon}{age}, "cur", "moon_a");
 sendToLox($toMS, $doLog, $cur->{moon}{phase}, "cur", "moon_ph");
 sendToLox($toMS, $doLog, $cur->{moon}{direction}, "cur", "moon_h");
-sendToLox($toMS, $doLog, $curDateLoxEpoch + timeToSec($cur->{sunrise}), "cur", "sun_r");
-sendToLox($toMS, $doLog, $curDateLoxEpoch + timeToSec($cur->{sunset}), "cur", "sun_s");
+sendToLox($toMS, $doLog, loxTimeOfDay($curDateLoxEpoch, $cur->{sunrise}), "cur", "sun_r");
+sendToLox($toMS, $doLog, loxTimeOfDay($curDateLoxEpoch, $cur->{sunset}), "cur", "sun_s");
 sendToLox($toMS, $doLog, $cur->{airQuality}{ozone}, "cur", "ozone");
 sendToLox($toMS, $doLog, $cur->{cloudCover}, "cur", "sky");
 
@@ -344,8 +344,8 @@ if ($curSec < $sunriseSec || $curSec > $sunsetSec) {
 }
 # special handling for sunrise and sunset: send as loxone epoch time to Loxone for easier processing,
 # but need to be in hh:mm format on theme web page
-$tmpl_vars{cur_sun_r} = encode_utf8($cur->{sunrise});
-$tmpl_vars{cur_sun_s} = encode_utf8($cur->{sunset});
+$tmpl_vars{cur_sun_r} = encode_utf8($cur->{sunrise} // '--');
+$tmpl_vars{cur_sun_s} = encode_utf8($cur->{sunset} // '--');
 $tmpl_vars{cur_we_icon} = encode_utf8($iconName . "." . ($iconMapping->{format} // 'no_format'));
 
 #
@@ -388,17 +388,17 @@ foreach my $dfcEntry (@$dfc) {
     sendToLox($toMS, $doLog, sprintf("%02d", $dfcDate->min), "dfc${per}", "min");
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays}[$dfcDate->wday - 1] // $dfcDate->strftime('%A'), "dfc${per}", "wday");
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays_short}[$dfcDate->wday - 1] // $dfcDate->strftime('%a'), "dfc${per}", "wday_sh");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{temperature}{max}{air}*C_TO_F_FACTOR+C_TO_F_OFFSET : $dfcEntry->{temperature}{max}{air}, "dfc${per}", "tt_h");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{temperature}{min}{air}*C_TO_F_FACTOR+C_TO_F_OFFSET : $dfcEntry->{temperature}{min}{air}, "dfc${per}", "tt_l");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{temperature}{max}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "dfc${per}", "tt_h");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{temperature}{min}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "dfc${per}", "tt_l");
     sendToLox($toMS, $doLog, $dfcEntry->{precipitation}{probability}, "dfc${per}", "pop");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{precipitation}{rainHigh}*MM_TO_INCH : $dfcEntry->{precipitation}{rainHigh}, "dfc${per}", "prec");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{precipitation}{snowHigh}*CM_TO_INCH : $dfcEntry->{precipitation}{snowHigh}, "dfc${per}", "snow");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{wind}{max}{speed}*KMH_TO_MPH : $dfcEntry->{wind}{max}{speed}, "dfc${per}", "w_sp_h");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{wind}{max}{gust}*KMH_TO_MPH : $dfcEntry->{wind}{max}{gust}, "dfc${per}", "w_gu_h");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{precipitation}{rainHigh} // 0, MM_TO_INCH), "dfc${per}", "prec");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{precipitation}{snowHigh} // 0, CM_TO_INCH), "dfc${per}", "snow");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{wind}{max}{speed}, KMH_TO_MPH), "dfc${per}", "w_sp_h");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{wind}{max}{gust}, KMH_TO_MPH), "dfc${per}", "w_gu_h");
     sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($dfcEntry->{wind}{max}{direction}) // ''} // '-', "dfc${per}", "w_dirdes_h");
     sendToLox($toMS, $doLog, $dfcEntry->{wind}{max}{direction}, "dfc${per}", "w_dir_h");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{wind}{avg}{speed}*KMH_TO_MPH : $dfcEntry->{wind}{avg}{speed}, "dfc${per}", "w_sp_a");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{wind}{avg}{gust}*KMH_TO_MPH : $dfcEntry->{wind}{avg}{gust}, "dfc${per}", "w_gu_a");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{wind}{avg}{speed}, KMH_TO_MPH), "dfc${per}", "w_sp_a");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{wind}{avg}{gust}, KMH_TO_MPH), "dfc${per}", "w_gu_a");
     sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($dfcEntry->{wind}{avg}{direction}) // ''} // '-', "dfc${per}", "w_dirdes_a");
     sendToLox($toMS, $doLog, $dfcEntry->{wind}{avg}{direction}, "dfc${per}", "w_dir_a");
     sendToLox($toMS, $doLog, $dfcEntry->{humidity}{avg}, "dfc${per}", "hu_a");
@@ -407,23 +407,23 @@ foreach my $dfcEntry (@$dfc) {
     sendToLox($toMS, $doLog, w4l_to_oldW4lCode($dfcEntry->{weatherCode}{weather4lox}), "dfc${per}", "we_code");
     sendToLox($toMS, $doLog, $dfcEntry->{weatherCode}{loxone}, "dfc${per}", "we_code_lox");
     sendToLox($toMS, $doLog, $langData->{weather_descriptions}{$dfcEntry->{weatherCode}{weather4lox}} // '-', "dfc${per}", "we_des");
-    sendToLox($toMS, $doLog, _jval($dfcEntry->{airQuality}{ozone}), "dfc${per}", "ozone");
+    sendToLox($toMS, $doLog, $dfcEntry->{airQuality}{ozone}, "dfc${per}", "ozone");
     sendToLox($toMS, $doLog, $dfcEntry->{moon}{percent}, "dfc${per}", "moon_p");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{dewpoint}*C_TO_F_FACTOR+C_TO_F_OFFSET : $dfcEntry->{dewpoint}, "dfc${per}", "dp");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{pressure}*HPA_TO_INHG : $dfcEntry->{pressure}, "dfc${per}", "pr");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{dewpoint}, C_TO_F_FACTOR, C_TO_F_OFFSET), "dfc${per}", "dp");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{pressure}, HPA_TO_INHG), "dfc${per}", "pr");
     sendToLox($toMS, $doLog, $dfcEntry->{uvIndex}, "dfc${per}", "uvi");
-    sendToLox($toMS, $doLog, !$metric ? $dfcEntry->{visibility}*KMH_TO_MPH : $dfcEntry->{visibility}, "dfc${per}", "vis");
+    sendToLox($toMS, $doLog, localUnit($dfcEntry->{visibility}, KMH_TO_MPH), "dfc${per}", "vis");
     sendToLox($toMS, $doLog, $dfcEntry->{moon}{age}, "dfc${per}", "moon_a");
     sendToLox($toMS, $doLog, $dfcEntry->{moon}{phase}, "dfc${per}", "moon_ph");
-    sendToLox($toMS, $doLog, $dfcDate_LoxoneEpoch + timeToSec($dfcEntry->{sunrise}), "dfc${per}", "sun_r");
-    sendToLox($toMS, $doLog, $dfcDate_LoxoneEpoch + timeToSec($dfcEntry->{sunset}), "dfc${per}", "sun_s");
+    sendToLox($toMS, $doLog, loxTimeOfDay($dfcDate_LoxoneEpoch, $dfcEntry->{sunrise}), "dfc${per}", "sun_r");
+    sendToLox($toMS, $doLog, loxTimeOfDay($dfcDate_LoxoneEpoch, $dfcEntry->{sunset}), "dfc${per}", "sun_s");
 
     my $iconName = $iconMapping->{icons}{$dfcEntry->{weatherCode}{weather4lox}}{"iconDay"};
 
     # special handling for sunrise and sunset: send as loxone epoch time to Loxone for easier processing,
     # but need to be in hh:mm format on theme web page
-    $tmpl_vars{"dfc${per}_sun_r"} = encode_utf8($dfcEntry->{sunrise});
-    $tmpl_vars{"dfc${per}_sun_s"} = encode_utf8($dfcEntry->{sunset});
+    $tmpl_vars{"dfc${per}_sun_r"} = encode_utf8($dfcEntry->{sunrise} // '--');
+    $tmpl_vars{"dfc${per}_sun_s"} = encode_utf8($dfcEntry->{sunset} // '--');
     $tmpl_vars{"dfc${per}_we_icon"} = encode_utf8($iconName . "." . ($iconMapping->{format} // 'no_format'));
         
     $doLog = 0;
@@ -465,30 +465,30 @@ foreach my $hfcEntry (@$hfc) {
     sendToLox($toMS, $doLog, sprintf("%02d", $hfc_date->min), "hfc${per}", "min");
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays}[$hfc_date->wday - 1] // $hfc_date->strftime('%A'), "hfc${per}", "wday");
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays_short}[$hfc_date->wday - 1] // $hfc_date->strftime('%a'), "hfc${per}", "wday_sh");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{temperature}{air}*C_TO_F_FACTOR+C_TO_F_OFFSET : $hfcEntry->{temperature}{air}, "hfc${per}", "tt");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{temperature}{feelsLike}*C_TO_F_FACTOR+C_TO_F_OFFSET : $hfcEntry->{temperature}{feelsLike}, "hfc${per}", "tt_fl");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{temperature}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{temperature}{feelsLike}, C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt_fl");
     sendToLox($toMS, $doLog, $hfcEntry->{precipitation}{probability}, "hfc${per}", "pop");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{precipitation}{rainHigh}*MM_TO_INCH : $hfcEntry->{precipitation}{rainHigh}, "hfc${per}", "prec");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{precipitation}{snowHigh}*CM_TO_INCH : $hfcEntry->{precipitation}{snowHigh}, "hfc${per}", "snow");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{wind}{speed}*KMH_TO_MPH : $hfcEntry->{wind}{speed}, "hfc${per}", "w_sp");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{wind}{gust}*KMH_TO_MPH : $hfcEntry->{wind}{gust}, "hfc${per}", "w_gu");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{temperature}{feelsLike}*C_TO_F_FACTOR+C_TO_F_OFFSET : $hfcEntry->{temperature}{feelsLike}, "hfc${per}", "w_ch");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{precipitation}{rainHigh} // 0, MM_TO_INCH), "hfc${per}", "prec");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{precipitation}{snowHigh} // 0, CM_TO_INCH), "hfc${per}", "snow");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{wind}{speed}, KMH_TO_MPH), "hfc${per}", "w_sp");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{wind}{gust}, KMH_TO_MPH), "hfc${per}", "w_gu");
+    sendToLox($toMS, $doLog, localUnit(windChill($hfcEntry->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "w_ch");
     sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($hfcEntry->{wind}{direction})} // '-', "hfc${per}", "w_dirdes");
     sendToLox($toMS, $doLog, $hfcEntry->{wind}{direction}, "hfc${per}", "w_dir");
     sendToLox($toMS, $doLog, $hfcEntry->{humidity}, "hfc${per}", "hu");
     sendToLox($toMS, $doLog, w4l_to_oldW4lCode($hfcEntry->{weatherCode}{weather4lox}), "hfc${per}", "we_code");
     sendToLox($toMS, $doLog, $hfcEntry->{weatherCode}{loxone}, "hfc${per}", "we_code_lox");
     sendToLox($toMS, $doLog, $langData->{weather_descriptions}{$hfcEntry->{weatherCode}{weather4lox}} // '-', "hfc${per}", "we_des");
-    sendToLox($toMS, $doLog, _jval($hfcEntry->{airQuality}{ozone}), "hfc${per}", "ozone");
+    sendToLox($toMS, $doLog, $hfcEntry->{airQuality}{ozone}, "hfc${per}", "ozone");
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{percent}, "hfc${per}", "moon_p");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{dewpoint}*C_TO_F_FACTOR+C_TO_F_OFFSET : $hfcEntry->{dewpoint}, "hfc${per}", "dp");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{pressure}*HPA_TO_INHG : $hfcEntry->{pressure}, "hfc${per}", "pr");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{dewpoint}, C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "dp");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{pressure}, HPA_TO_INHG), "hfc${per}", "pr");
     sendToLox($toMS, $doLog, $hfcEntry->{uvIndex}, "hfc${per}", "uvi");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{visibility}*KMH_TO_MPH : $hfcEntry->{visibility}, "hfc${per}", "vis");
+    sendToLox($toMS, $doLog, localUnit($hfcEntry->{visibility}, KMH_TO_MPH), "hfc${per}", "vis");
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{age}, "hfc${per}", "moon_a");
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{phase}, "hfc${per}", "moon_ph");
     sendToLox($toMS, $doLog, $hfcEntry->{solarRadiation}, "hfc${per}", "sr");
-    sendToLox($toMS, $doLog, !$metric ? $hfcEntry->{temperature}{heatIndex}*C_TO_F_FACTOR+C_TO_F_OFFSET : $hfcEntry->{temperature}{heatIndex}, "hfc${per}", "hi");
+    sendToLox($toMS, $doLog, localUnit(heatIndex($hfcEntry->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "hi");
     sendToLox($toMS, $doLog, $hfcEntry->{cloudCover}, "hfc${per}", "sky");
     sendToLox($toMS, $doLog, $langData->{weather_descriptions}{$hfcEntry->{weatherCode}{weather4lox}} // '-', "hfc${per}", "sky_des");
 
@@ -537,20 +537,15 @@ my %var = (
 # Guard: if the hourly forecast is empty (e.g. after an API error) skip
 # the aggregation rather than crashing on $hfc->[0] dereference.
 if (!@$hfc) {
-    LOGWARN "Hourly forecast is empty - skipping aggregation, sending zero defaults.";
+    LOGWARN "Hourly forecast is empty - no values for the next hours are available.";
 }
 
-# Initialize variables for each period with default values (0 for precipitation and solar radiation
-# for temperatures and precipitation probability: we use the first record as default value (0 if empty)
+# Initialize variables for each period. Services leave out rain and snow in dry weather, so these sums start with 0
+# if there is a forecast. The other values stay undefined until an hour delivers them.
 for my $p (@periods) {
-    $var{prec}{$p}   = 0;
-    $var{snow}{$p}   = 0;
-    $var{sr}{$p}     = 0;
-    $var{ttmin}{$p}  = @$hfc ? ($hfc->[0]{temperature}{air}          // 0) : 0;
-    $var{ttmax}{$p}  = @$hfc ? ($hfc->[0]{temperature}{air}          // 0) : 0;
+    $var{prec}{$p}   = @$hfc ? 0 : undef;
+    $var{snow}{$p}   = @$hfc ? 0 : undef;
     $var{ttmean}{$p} = [];
-    $var{popmin}{$p} = @$hfc ? ($hfc->[0]{precipitation}{probability} // 0) : 0;
-    $var{popmax}{$p} = @$hfc ? ($hfc->[0]{precipitation}{probability} // 0) : 0;
 }
 
 foreach my $hfcEntry (@$hfc) {
@@ -563,18 +558,18 @@ foreach my $hfcEntry (@$hfc) {
         $var{prec}{$p}  += $hfcEntry->{precipitation}{rainHigh} if defined $hfcEntry->{precipitation}{rainHigh} && $hfcEntry->{precipitation}{rainHigh} > 0;
         $var{snow}{$p}  += $hfcEntry->{precipitation}{snowHigh} if defined $hfcEntry->{precipitation}{snowHigh} && $hfcEntry->{precipitation}{snowHigh} > 0;
         
-        $var{sr}{$p}    += $hfcEntry->{solarRadiation}  if defined $hfcEntry->{solarRadiation}  && $hfcEntry->{solarRadiation} > 0;
+        $var{sr}{$p}    += $hfcEntry->{solarRadiation}  if defined $hfcEntry->{solarRadiation}  && $hfcEntry->{solarRadiation} >= 0;
 
         # For temperature, we take the minimum and maximum value of the included hourly forecasts
         if (defined $hfcEntry->{temperature}{air}) {
-            $var{ttmin}{$p} = $hfcEntry->{temperature}{air} if $var{ttmin}{$p} > $hfcEntry->{temperature}{air};
-            $var{ttmax}{$p} = $hfcEntry->{temperature}{air} if $var{ttmax}{$p} < $hfcEntry->{temperature}{air};
+            $var{ttmin}{$p} = $hfcEntry->{temperature}{air} if !defined $var{ttmin}{$p} || $var{ttmin}{$p} > $hfcEntry->{temperature}{air};
+            $var{ttmax}{$p} = $hfcEntry->{temperature}{air} if !defined $var{ttmax}{$p} || $var{ttmax}{$p} < $hfcEntry->{temperature}{air};
             push @{ $var{ttmean}{$p} }, $hfcEntry->{temperature}{air};
         }
         # For precipitation probability, we take the minimum and maximum value of the included hourly forecasts
         if (defined $hfcEntry->{precipitation}{probability}) {
-            $var{popmin}{$p} = $hfcEntry->{precipitation}{probability} if $var{popmin}{$p} > $hfcEntry->{precipitation}{probability};
-            $var{popmax}{$p} = $hfcEntry->{precipitation}{probability} if $var{popmax}{$p} < $hfcEntry->{precipitation}{probability};
+            $var{popmin}{$p} = $hfcEntry->{precipitation}{probability} if !defined $var{popmin}{$p} || $var{popmin}{$p} > $hfcEntry->{precipitation}{probability};
+            $var{popmax}{$p} = $hfcEntry->{precipitation}{probability} if !defined $var{popmax}{$p} || $var{popmax}{$p} < $hfcEntry->{precipitation}{probability};
         }
     }
 }
@@ -584,16 +579,21 @@ for my $p (@periods) {
     # Check if we should send this period to MS via MQTT and UDP
     $toMS = $nxhAllowed->{$p};
 
-    LOGINF "Aggregating hourly forecasts (sum, min or max - depending on the parameter) for next $p hours (nxh${p})". ($toMS ? " and sending data to MS (as configured)." : ", but not sending data to MS (as configured).");
-
-    sendToLox($toMS, $doLog, !$metric ? sprintf("%.2f", $var{prec}{$p}*MM_TO_INCH) : sprintf("%.2f", $var{prec}{$p}), "nxh${p}", "prec");
-    sendToLox($toMS, $doLog, !$metric ? sprintf("%.2f", $var{snow}{$p}*CM_TO_INCH) : sprintf("%.2f", $var{snow}{$p}), "nxh${p}", "snow");
-    sendToLox($toMS, $doLog, sprintf("%.0f", $var{sr}{$p}), "nxh${p}", "sr");
-    sendToLox($toMS, $doLog, !$metric ? sprintf("%.1f", $var{ttmin}{$p}*C_TO_F_FACTOR+C_TO_F_OFFSET) : sprintf("%.1f", $var{ttmin}{$p}), "nxh${p}", "ttmin");
-    sendToLox($toMS, $doLog, !$metric ? sprintf("%.1f", $var{ttmax}{$p}*C_TO_F_FACTOR+C_TO_F_OFFSET) : sprintf("%.1f", $var{ttmax}{$p}), "nxh${p}", "ttmax");
-    sendToLox($toMS, $doLog, !$metric ? sprintf("%.1f", mean(@{ $var{ttmean}{$p} })*C_TO_F_FACTOR+C_TO_F_OFFSET) : sprintf("%.1f", mean(@{ $var{ttmean}{$p} })), "nxh${p}", "ttmean");
-    sendToLox($toMS, $doLog, sprintf("%.0f", $var{popmin}{$p}), "nxh${p}", "popmin");
-    sendToLox($toMS, $doLog, sprintf("%.0f", $var{popmax}{$p}), "nxh${p}", "popmax");
+    my $logmsg = "Aggregating hourly forecasts (sum, min or max - depending on the parameter) for next $p hours (nxh${p})";
+    if (!$toMS) {
+        LOGINF "$logmsg and sending data to MS (as configured).";
+    } else {
+        LOGDEB "$logmsg, but not sending data to MS (as configured).";
+    }
+    
+    sendToLox($toMS, $doLog, formatted("%.2f", localUnit($var{prec}{$p}, MM_TO_INCH)), "nxh${p}", "prec");
+    sendToLox($toMS, $doLog, formatted("%.2f", localUnit($var{snow}{$p}, CM_TO_INCH)), "nxh${p}", "snow");
+    sendToLox($toMS, $doLog, formatted("%.0f", $var{sr}{$p}), "nxh${p}", "sr");
+    sendToLox($toMS, $doLog, formatted("%.1f", localUnit($var{ttmin}{$p}, C_TO_F_FACTOR, C_TO_F_OFFSET)), "nxh${p}", "ttmin");
+    sendToLox($toMS, $doLog, formatted("%.1f", localUnit($var{ttmax}{$p}, C_TO_F_FACTOR, C_TO_F_OFFSET)), "nxh${p}", "ttmax");
+    sendToLox($toMS, $doLog, formatted("%.1f", localUnit(mean(@{ $var{ttmean}{$p} }), C_TO_F_FACTOR, C_TO_F_OFFSET)), "nxh${p}", "ttmean");
+    sendToLox($toMS, $doLog, formatted("%.0f", $var{popmin}{$p}), "nxh${p}", "popmin");
+    sendToLox($toMS, $doLog, formatted("%.0f", $var{popmax}{$p}), "nxh${p}", "popmax");
     $doLog = 0;
 }
 
@@ -1042,10 +1042,10 @@ if ($emu && $emuStale && ($staleFlags->{cur_primaryStale} || $staleFlags->{hfc_p
         print F $hfc_date->strftime('%a') . ";\t";                                 # Weekday abbreviation
         printf F "%02d;\t",$hfc_date->hour;
         printf F "%1.2f;\t", $hfcEntry->{temperature}{air} // 0;                   # Temperature in Celsius
-        printf F "%1.2f;\t", $hfcEntry->{temperature}{feelsLike} // 0;             # Feels like temperature in Celsius
+        printf F "%1.2f;\t", $hfcEntry->{temperature}{feelsLike} // $hfcEntry->{temperature}{air} // 0;   # Feels like temperature in Celsius
         printf F "%1d;\t", $hfcEntry->{wind}{speed} // 0;                          # Wind speed in km/h
         printf F "%1d;\t", $hfcEntry->{wind}{direction} // 0;                      # Wind direction in degrees
-        printf F "%1d;\t", $hfcEntry->{wind}{gust} // 0;                           # Wind gust in km/h
+        printf F "%1d;\t", $hfcEntry->{wind}{gust} // $hfcEntry->{wind}{speed} // 0; # Wind gust in km/h
         printf F "%1d;\t", $hfcEntry->{clouds}{low} // 0;                          # Low clouds in %
         printf F "%1d;\t", $hfcEntry->{clouds}{medium} // 0;                       # Medium clouds in %
         printf F "%1d;\t", $hfcEntry->{clouds}{high} // 0;                         # High clouds in %
@@ -1084,7 +1084,9 @@ sub weatherDataError {
 #   toMS:      if set to 1, data will be sent to Miniserver via MQTT and UDP,
 #              otherwise only variables for themes HTML web page will be created
 #   doLog:     if set to 1, log the HTML and MQTT values
-#   value:     value to send as decoded text (e.g. "20.5")
+#   value:     value to send as decoded text (e.g. "20.5"), undef if the weather service does not deliver it.
+#              In this case nothing is sent, and the previous value is removed from the MQTT broker, because 0
+#              would look like a real measurement.
 #   nameParts: individual name parts (e.g. "cur", "loc", "n");
 #              joined with "_" except for configurable MQTT topics
 
@@ -1093,7 +1095,12 @@ sub sendToLox {
     my $name = join("_", @nameParts);
 
     if (!defined($value)) {
-      $value = 0;
+        LOGDEB "No value available for                $name" if $doLog;
+        { no strict 'refs'; ${$name} = '--' }
+        $tmpl_vars{$name} = '--';
+        # An empty retained message deletes the value in the broker
+        sendMQTT($doLog, join($mqttsep, @nameParts), '') if $toMS;
+        return();
     }
     # Create variable for searching and replacing in templates for themes (in case of old-style themes).
     # Also record the name in %tmpl_vars so that template rendering can use an allow-list lookup
@@ -1131,6 +1138,29 @@ sub sendToLox {
 }
 
 ##########################################################################
+# Split queued values into UDP packets that fit into one Ethernet frame (MTU 1500).
+# Larger packets are fragmented on the network, and above 65507 bytes they cannot be sent at all.
+# Parameter:
+#   queue:     decoded text with "name@value; " for each value
+# Returns the packets as UTF-8 bytes. A name / value pair is never divided.
+
+sub udpPackets {
+    my ($queue) = @_;
+    my $maxBytes = 1400;
+
+    my @packets;
+    for my $pair (split /(?<=; )(?=\w+\@)/, $queue // '') {
+        my $bytes = encode_utf8($pair);
+        if (@packets && length($packets[-1]) + length($bytes) <= $maxBytes) {
+            $packets[-1] .= $bytes;
+        } else {
+            push @packets, $bytes;
+        }
+    }
+    return @packets;
+}
+
+##########################################################################
 # Send queued udp data to Loxone via UDP
 # Parameter:
 #   none - $sendUDPqueue was filled by send() function and is defined globally
@@ -1147,21 +1177,65 @@ sub sendUDP {
             PeerPort => $udpport,
             PeerAddr => $miniservers{$msno}{IPAddress},
         );
-        $sock->send(encode_utf8($sendUDPqueue));
-        LOGOK "Sent weather data via UDP to " . $miniservers{$msno}{Name} . ". is done.";
-
-        # add 10 milliseconds waiting time to avoid flooding the miniserver with UDP packets
-        select(undef, undef, undef, 0.01);
+        if (!$sock) {
+            LOGERR "Cannot open UDP socket: $!";
+        } else {
+            my @packets = udpPackets($sendUDPqueue);
+            my $failed = 0;
+            for my $packet (@packets) {
+                if (!defined $sock->send($packet)) {
+                    LOGERR "Cannot send UDP packet with " . length($packet) . " bytes: $!";
+                    $failed++;
+                }
+                # add 10 milliseconds waiting time to avoid flooding the miniserver with UDP packets
+                select(undef, undef, undef, 0.01);
+            }
+            LOGOK "Sent weather data via UDP to " . $miniservers{$msno}{Name} . " in " . scalar(@packets) . " packet(s)." if !$failed;
+        }
     }
     $sendUDPqueue = "";
     return();
 }
 
 
-# Null-safe value helper: return -9999 for undef (JSON null) where Loxone expects it
-sub _jval {
-    my ($v) = @_;
-    return defined($v) ? $v : -9999;
+# Wind chill and heat index in degrees Celsius. Some services never deliver them, others only if it feels colder
+# (wind chill) or warmer (heat index) than the air temperature. In these cases use the feels-like temperature on the
+# matching side of the air temperature, otherwise the air temperature itself.
+# Parameter:
+#   temperature: hash with air, feelsLike, windChill and heatIndex
+# Returns undef if none of the values is available.
+sub windChill {
+    my ($temperature) = @_;
+    return $temperature->{windChill} if defined $temperature->{windChill};
+    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
+    return $values[0];
+}
+
+sub heatIndex {
+    my ($temperature) = @_;
+    return $temperature->{heatIndex} if defined $temperature->{heatIndex};
+    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
+    return $values[-1];
+}
+
+# Convert a metric value to the configured units. A missing value (undef) stays missing.
+sub localUnit {
+    my ($value, $factor, $offset) = @_;
+    return $value if $metric || !defined $value;
+    return $value * $factor + ($offset // 0);
+}
+
+# sprintf that keeps a missing value (undef) missing
+sub formatted {
+    my ($format, $value) = @_;
+    return defined $value ? sprintf($format, $value) : undef;
+}
+
+# Loxone epoch of a time like "06:30" on the day that starts at $midnight, or undef without a time
+sub loxTimeOfDay {
+    my ($midnight, $time) = @_;
+    my $seconds = timeToSec($time);
+    return defined $seconds ? $midnight + $seconds : undef;
 }
 
 ##########################################################################
@@ -1169,7 +1243,7 @@ sub _jval {
 # Parameter:
 #   doLog:     if set to 1, data will be logged, otherwise not
 #   name:      name of value (e.g. "cur/temperature")
-#   value:     value to send (e.g. "20.5")
+#   value:     value to send (e.g. "20.5"), or an empty text to remove the retained value from the broker
 
 sub sendMQTT {
     my ($doLog, $name, $value) = @_;

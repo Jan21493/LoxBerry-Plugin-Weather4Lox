@@ -139,7 +139,8 @@ for my $decoder (@decoders) {
                 *EncodingTestSocket::send = sub {
                     my (undef, $bytes) = @_;
                     die "UDP payload must be UTF-8 bytes\n" if utf8::is_utf8($bytes);
-                    open(my $udp, '>:raw', "$dir/udp.txt") or die $!;
+                    die "UDP packet is too large\n" if length($bytes) > 1472;
+                    open(my $udp, '>>:raw', "$dir/udp.txt") or die $!;
                     print {$udp} $bytes or die $!;
                     close($udp) or die $!;
                     return length($bytes);

@@ -278,7 +278,7 @@ if ( $current ) {
     $precipitation{rain1hr}      = getFormatted('%.1f', $cur, 'precip');                           # cur_prec_1h, 1-hour precipitation in mm
     $precipitation{probability}  = getFormatted('%.0f', $cur, 'precipprob');                       # cur_pop, probability in percent, API provides as decimal (e.g. 0.25 for 25%)
     $precipitation{type}         = getValue($cur, 'preciptype', 0);                                # type of precipitation (rain, snow), undef, if it is currently not raining/snowing
-    $precipitation{snow1hr}      = getFormattedMultiplied('%.1f', 0.1, $cur, 'snow');               # cur_snow_1h, 1-hour snow in cm, API provides as mm
+    $precipitation{snow1hr}      = getFormatted('%.1f', $cur, 'snow');                             # cur_snow_1h, 1-hour snow in cm (unitGroup=metric: snow in cm, precip in mm)
 
     $precipitation{rainToday} = 0;                                                                 # cur_prec_today, available from VC via past hours and observations
     $precipitation{snowToday} = 0;                                                                 # cur_snow_today, available from VC via past hours and observations
@@ -291,7 +291,7 @@ if ( $current ) {
         my $source = getValue($resHour, 'source');
         if ($source eq "obs") {
             $precipitation{rainToday} += getFormatted('%.1f', $resHour, 'precip');
-            $precipitation{snowToday} += getFormattedMultiplied('%.1f', 0.1, $resHour, 'snow');
+            $precipitation{snowToday} += getFormatted('%.1f', $resHour, 'snow') // 0;
         }
     }
 
@@ -542,7 +542,7 @@ if ( $hourly ) {
             my %precipitation;
             $precipitation{probability} = getFormatted('%.0f', $resHour, 'precipprob');            # hfc<X>_pop         - probability of precipitation (%)
             $precipitation{rainHigh}    = getFormatted('%.1f', $resHour, 'precip');                # hfc<X>_prec        - precipitation (mm)
-            $precipitation{snowHigh}    = getFormattedMultiplied('%.1f', 0.1, $resHour, 'snow');   # hfc<X>_snow        - snow height (cm)
+            $precipitation{snowHigh}    = getFormatted('%.1f', $resHour, 'snow');                  # hfc<X>_snow        - snow height (cm)
             $precipitation{duration}    = undef;
             $precipitation{type}        = getValue($resHour, 'preciptype');                        #                    - precipitation type
 
@@ -784,7 +784,7 @@ if ( $observations ) {
             my %precipitation;
             $precipitation{probability} = getFormatted('%.0f', $resHour, 'precipprob');            # hob<X>_pop         - probability of precipitation (%)
             $precipitation{rainHigh}    = getFormatted('%.1f', $resHour, 'precip');                # hob<X>_prec        - precipitation (mm)
-            $precipitation{snowHigh}    = getFormattedMultiplied('%.1f', 0.1, $resHour, 'snow');   # hob<X>_snow        - snow height (cm)
+            $precipitation{snowHigh}    = getFormatted('%.1f', $resHour, 'snow');                  # hob<X>_snow        - snow height (cm)
             $precipitation{duration}    = undef;
             $precipitation{type}        = getValue($resHour, 'preciptype');                        #                    - precipitation type
 

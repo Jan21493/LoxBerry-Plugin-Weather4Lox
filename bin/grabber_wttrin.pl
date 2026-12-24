@@ -109,15 +109,15 @@ my %wttr_to_lox = (
     230 => [ 22, 'overcast_snowthunderstorm_3' ], # description: Blizzard
     248 => [ 6,  'fog' ],                         # description: Fog
     260 => [ 6,  'cloudy_freezingrain_1' ],       # description: Freezing fog
-    263 => [ 13, 'cloudy_showers_1' ],            # description: Patchy light drizzle
+    263 => [ 13, 'cloudy_shower_1' ],             # description: Patchy light drizzle
     266 => [ 13, 'cloudy_rain_1' ],               # description: Light drizzle
     281 => [ 14, 'overcast_freezingrain_2' ],     # description: Freezing drizzle
     284 => [ 15, 'overcast_freezingrain_3' ],     # description: Heavy freezing drizzle
-    293 => [ 16, 'cloudy_showers_1' ],            # description: Patchy light rain
+    293 => [ 16, 'cloudy_shower_1' ],             # description: Patchy light rain
     296 => [ 10, 'overcast_rain_1' ],             # description: Light rain
-    299 => [ 11, 'overcast_showers_2' ],          # description: Moderate rain at times
+    299 => [ 11, 'overcast_shower_2' ],           # description: Moderate rain at times
     302 => [ 11, 'overcast_rain_2' ],             # description: Moderate rain
-    305 => [ 12, 'overcast_showers_3' ],          # description: Heavy rain at times
+    305 => [ 12, 'overcast_shower_3' ],           # description: Heavy rain at times
     308 => [ 12, 'overcast_rain_3' ],             # description: Heavy rain
     311 => [ 14, 'overcast_freezingrain_1' ],     # description: Light freezing rain
     314 => [ 15, 'overcast_freezingrain_2' ],     # description: Moderate or Heavy freezing rain
@@ -137,10 +137,10 @@ my %wttr_to_lox = (
     365 => [ 26, 'cloudy_sleet_2' ],              # description: Moderate or heavy sleet showers
     368 => [ 23, 'cloudy_snow_1' ],               # description: Light snow showers
     371 => [ 24, 'cloudy_snow_2' ],               # description: Moderate or heavy snow showers
-    374 => [ 28, 'cloudy_icepellets_1' ],         # description: Light showers of ice pellets
-    377 => [ 29, 'cloudy_hail_1' ],               # description: Moderate or heavy showers of ice pellets
-    386 => [ 18, 'cloudy_thunderstorms_1' ],      # description: Patchy light rain in area with thunder
-    389 => [ 19, 'overcast_thunderstorms_2' ],    # description: Moderate or heavy rain in area with thunder
+    374 => [ 28, 'overcast_icepellets' ],         # description: Light showers of ice pellets
+    377 => [ 29, 'overcast_icepellets' ],         # description: Moderate or heavy showers of ice pellets
+    386 => [ 18, 'cloudy_thunderstorm_1' ],       # description: Patchy light rain in area with thunder
+    389 => [ 19, 'overcast_thunderstorm_2' ],     # description: Moderate or heavy rain in area with thunder
     392 => [ 18, 'cloudy_snowthunderstorm_1' ],   # description: Patchy light snow in area with thunder
     395 => [ 19, 'overcast_snowthunderstorm_2' ], # description: Moderate or heavy snow in area with thunder
 );
@@ -396,15 +396,15 @@ if ( $daily ) {
         my @d_dewps;
         my @d_viss;
         for my $hr ( @{$resDay->{hourly}} ) {
-            push @d_pops, $hr->{chanceofrain} if $hr->{chanceofrain};
+            push @d_pops, $hr->{chanceofrain} if looks_like_number($hr->{chanceofrain});
             $d_prec += $hr->{precipMM} if $hr->{precipMM};  # 3-hourly FC, but value is in (mm/3 hours)
-            push @d_gusts, $hr->{WindGustKmph} if $hr->{WindGustKmph};
-            push @d_winds, $hr->{windspeedKmph} if $hr->{windspeedKmph};
-            push @d_winddirs, $hr->{winddirDegree} if $hr->{winddirDegree};
-            push @d_hums, $hr->{humidity} if $hr->{humidity};
-            push @d_pressures, $hr->{pressure} if $hr->{pressure};
-            push @d_dewps, $hr->{DewPointC} if $hr->{DewPointC};
-            push @d_viss, $hr->{visibility} if $hr->{visibility};
+            push @d_gusts, $hr->{WindGustKmph} if looks_like_number($hr->{WindGustKmph});
+            push @d_winds, $hr->{windspeedKmph} if looks_like_number($hr->{windspeedKmph});
+            push @d_winddirs, $hr->{winddirDegree} if looks_like_number($hr->{winddirDegree});
+            push @d_hums, $hr->{humidity} if looks_like_number($hr->{humidity});
+            push @d_pressures, $hr->{pressure} if looks_like_number($hr->{pressure});
+            push @d_dewps, $hr->{DewPointC} if looks_like_number($hr->{DewPointC});
+            push @d_viss, $hr->{visibility} if looks_like_number($hr->{visibility});
         }
         @d_pops = sort { $a <=> $b } @d_pops;
         @d_gusts = sort { $a <=> $b } @d_gusts;
@@ -444,18 +444,18 @@ if ( $daily ) {
         my %windMax;
         $windMax{direction} = undef;  # no separate max wind direction from wttr.in
         $windMax{cardinal}  = undef;
-        $windMax{speed}     = $d_gusts[-1] ? sprintf("%.0f", $d_gusts[-1]) + 0 : undef;
+        $windMax{speed}     = defined $d_gusts[-1] ? sprintf("%.0f", $d_gusts[-1]) + 0 : undef;
         $windMax{gust}      = undef;
 
         # humidity
         my %humidity;
         $humidity{avg} = defined $d_humavg ? sprintf("%.0f", $d_humavg) + 0 : undef;
-        $humidity{max} = $d_hums[-1] ? sprintf("%.0f", $d_hums[-1]) + 0 : undef;
-        $humidity{min} = $d_hums[0]  ? sprintf("%.0f", $d_hums[0]) + 0  : undef;
+        $humidity{max} = defined $d_hums[-1] ? sprintf("%.0f", $d_hums[-1]) + 0 : undef;
+        $humidity{min} = defined $d_hums[0]  ? sprintf("%.0f", $d_hums[0]) + 0  : undef;
 
         # precipitation
         my %precipitation;
-        $precipitation{probability} = $d_pops[-1] ? sprintf("%.0f", $d_pops[-1]) + 0 : undef;
+        $precipitation{probability} = defined $d_pops[-1] ? sprintf("%.0f", $d_pops[-1]) + 0 : undef;
         $precipitation{rainHigh}    = $d_prec > 0 ? sprintf("%.2f", $d_prec) + 0 : undef;
         $precipitation{rainLow}     = undef;
         $precipitation{snowHigh}    = defined $resDay->{totalSnow_cm} && $resDay->{totalSnow_cm} > 0
