@@ -49,6 +49,25 @@ Run `prove tests/config_backup.t` with `Config::Simple`, `Archive::Zip`, `CGI`
 and `HTML::Template` installed to check archive round trips, validation,
 rollback and the CGI endpoint against an isolated LoxBerry test environment.
 
+## Recording of the last hours and days
+
+The current values can be recorded, no matter which weather service or station
+delivers them. The running hour is kept on the RAM disk and stored in a SQLite
+database once per hour. Rain is calculated from the daily amount, so it does not
+depend on the interval. A rate (`cur_prec_rate`, mm/h) is never used as an amount.
+
+- Server Settings: switch the recording on (`USEWEATHEROBS`) and choose what
+  happens with hours without a recording, e.g. before the first start. They can be
+  filled with values of the weather model of Open-Meteo (`CRON_OBS=24`), which needs
+  the coordinates, or stay empty (`CRON_OBS=0`). A new gap is filled with the next
+  retrieval. Recorded hours are never overwritten.
+- Send to Miniserver: `lxhN` are the last N hours, e.g. `lxh24_prec`, and `lxdN` the
+  last N complete days, e.g. `lxd3_prec` (`SENDLXH`, `SENDLXD`)
+
+Check `lxhN_hours` before using a sum: it is the number of hours that have data.
+Run `prove -v tests/observations.t` for the rules (needs `DBD::SQLite` for the
+database part, but no LoxBerry).
+
 ## Details to Grabbers
 
 Grabbers identify their contribution with `role` in their existing provider
@@ -95,10 +114,10 @@ Run `prove tests/datatoloxone_names.t` to check name separation without LoxBerry
 
 `datatoloxone.pl` remembers the MQTT topics it has sent in `mqtt_topics.json` in the
 data directory. After a change of the top-level topic, the structured topics setting or
-the selected `dfcN`, `hfcN` and `nxhN`, the next run removes the topics that are no longer
-used from the broker. Topics are never removed just because data is missing, and topics
-from the time before this file existed are not known. Run `prove tests/mqtt_topics.t` to
-check this without LoxBerry.
+the selected `dfcN`, `hfcN`, `nxhN`, `lxhN` and `lxdN`, or when the recording is switched
+off, the next run removes the topics that are no longer used from the broker. Topics are
+never removed just because data is missing, and topics from the time before this file
+existed are not known. Run `prove tests/mqtt_topics.t` to check this without LoxBerry.
 
 Values that a weather service does not deliver are not sent to Loxone, neither
 via MQTT and UDP nor on `weatherdata.html`, because 0 would look like a real

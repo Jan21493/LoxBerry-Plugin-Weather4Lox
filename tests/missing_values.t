@@ -144,7 +144,7 @@ sub is_sent {
 }
 
 # Names of all numeric values that a service can leave out
-my @current = map { "cur_$_" } qw(tt tt_fl hu w_dir w_sp w_gu w_ch pr dp vis sr hi uvi pop sun_r sun_s ozone sky);
+my @current = map { "cur_$_" } qw(tt tt_fl hu w_dir w_sp w_gu w_ch pr dp vis sr hi uvi pop prec_rate sun_r sun_s ozone sky);
 my @daily = map { "dfc0_$_" } qw(tt_h tt_l pop w_sp_h w_gu_h w_dir_h w_sp_a w_gu_a w_dir_a hu_a hu_h hu_l ozone dp pr uvi vis sun_r sun_s);
 my @hourly = map { "hfc1_$_" } qw(tt tt_fl pop w_sp w_gu w_ch w_dir hu ozone dp pr uvi vis sr hi sky);
 my @next = map { "nxh4_$_" } qw(sr ttmin ttmax ttmean popmin popmax);
@@ -163,7 +163,7 @@ for my $metric (1, 0) {
 
 subtest '0 is a value' => sub {
     my %zero = (humidity => 0, pressure => 0, dewpoint => 0, visibility => 0, solarRadiation => 0, uvIndex => 0, cloudCover => 0,
-        airQuality => { ozone => 0 }, precipitation => { probability => 0 }, wind => { speed => 0, gust => 0, direction => 0 });
+        airQuality => { ozone => 0 }, precipitation => { probability => 0, rainRate => 0 }, wind => { speed => 0, gust => 0, direction => 0 });
     my $sent = run_script(1, { %zero, temperature => { air => 0, feelsLike => 0 }, sunrise => '00:00' }, [],
         [{ %zero, temperature => { air => 0, feelsLike => 0 } }]);
     is_sent($sent, map { $_ => 0 } grep { !/sun_/ } @current, @hourly, @next);
@@ -172,8 +172,8 @@ subtest '0 is a value' => sub {
 
 subtest 'imperial units' => sub {
     my $sent = run_script(0, { temperature => { air => 20 }, dewpoint => 0, wind => { speed => 100 }, pressure => 1000,
-        precipitation => { rainToday => 25.4 } }, [], [{ temperature => { air => 10 } }, { temperature => { air => 20 } }]);
-    is_sent($sent, cur_tt => 68, cur_dp => 32, cur_w_sp => 62.14, cur_pr => 29.53, cur_prec_today => 1,
+        precipitation => { rainToday => 25.4, rainRate => 50.8 } }, [], [{ temperature => { air => 10 } }, { temperature => { air => 20 } }]);
+    is_sent($sent, cur_tt => 68, cur_dp => 32, cur_w_sp => 62.14, cur_pr => 29.53, cur_prec_today => 1, cur_prec_rate => 2,
         nxh4_ttmin => 50, nxh4_ttmax => 68, nxh4_ttmean => 59);
     is_missing($sent, 'cur_vis', 'cur_w_gu');
 };

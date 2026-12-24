@@ -31,6 +31,7 @@ use Net::MQTT::Simple;
 use lib "$lbpbindir/lib";
 use Weather4Lox::MqttTopics qw(update_topics);
 use Weather4Lox::Staleness qw(role_intervals check_staleness stale_flags read_state write_state);
+use Weather4Lox::Observations qw(@LXH_PERIODS @LXD_PERIODS summary);
 #use Data::Dumper;
 use Config::Simple;
 use JSON::PP ();
@@ -61,6 +62,8 @@ my  $udpport          = $pcfg->param("SERVER.UDPPORT");
 my  $dfcAllowed       = { map { $_ => 1 } split /;/, $pcfg->param('SERVER.SENDDFC') };
 my  $hfcAllowed       = { map { $_ => 1 } split /;/, $pcfg->param('SERVER.SENDHFC') };
 my  $nxhAllowed       = { map { $_ => 1 } split /;/, $pcfg->param('SERVER.SENDNXH') };
+my  $lxhAllowed       = { map { $_ => 1 } split /;/, $pcfg->param('SERVER.SENDLXH') // '' };
+my  $lxdAllowed       = { map { $_ => 1 } split /;/, $pcfg->param('SERVER.SENDLXD') // '' };
 our $sendUDP          = $pcfg->param("SERVER.SENDUDP");
 our $metric           = $pcfg->param("SERVER.METRIC");
 our $emu              = $pcfg->param("SERVER.EMU");
@@ -307,6 +310,7 @@ sendToLox($toMS, $doLog, $cur->{uvIndex}, "cur", "uvi");
 sendToLox($toMS, $doLog, $cur->{precipitation}{probability}, "cur", "pop");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rainToday} // 0, MM_TO_INCH), "cur", "prec_today");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rain1hr} // 0, MM_TO_INCH), "cur", "prec_1hr");
+sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rainRate}, MM_TO_INCH), "cur", "prec_rate");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{snowToday} // 0, CM_TO_INCH), "cur", "snow");
 sendToLox($toMS, $doLog, $cur->{weatherCode}{weather4lox}, "cur", "we_icon");
 sendToLox($toMS, $doLog, w4l_to_oldW4lCode($cur->{weatherCode}{weather4lox}), "cur", "we_code");
@@ -594,6 +598,36 @@ for my $p (@periods) {
     sendToLox($toMS, $doLog, formatted("%.0f", $var{popmin}{$p}), "nxh${p}", "popmin");
     sendToLox($toMS, $doLog, formatted("%.0f", $var{popmax}{$p}), "nxh${p}", "popmax");
     $doLog = 0;
+}
+
+# Recorded values of the last hours and days, the counterpart of nxhN (see bin/observations.pl):
+# lxhN = the running hour and the N hours before, lxdN = the last N complete days without today
+if ($pcfg->param("SERVER.USEWEATHEROBS")) {
+    LOGINF "--------------------------------------------------------------------------------";
+    LOGINF "Sending recorded values of the last hours and days to Loxone ...";
+    for my $set (['lxh', 'hourlyobservations', 'hour', $lxhAllowed, \@LXH_PERIODS],
+                 ['lxd', 'dailyobservations',  'day',  $lxdAllowed, \@LXD_PERIODS]) {
+        my ($prefix, $file, $unit, $allowed, $periods) = @$set;
+        my $entries = (readJsonFile($lbplogdir, $file, $jsonDecoder) // {})->{$file} // [];
+        $doLog = 1;
+        for my $p (@$periods) {
+            my $sum = summary($entries, $unit, $p);
+            # A sum without data stays undefined: 0 mm would mean that it was dry
+            my $send = sub {
+                my ($name, $format, $value) = @_;
+                sendToLox($allowed->{$p}, $doLog, formatted($format, $value), "${prefix}$p", $name);
+            };
+            $send->("prec",   "%.2f", localUnit($sum->{prec}, MM_TO_INCH));
+            $send->("snow",   "%.2f", localUnit($sum->{snow}, CM_TO_INCH));
+            $send->("sr",     "%.0f", $sum->{sr});
+            $send->("ttmin",  "%.1f", localUnit($sum->{ttmin},  C_TO_F_FACTOR, C_TO_F_OFFSET));
+            $send->("ttmax",  "%.1f", localUnit($sum->{ttmax},  C_TO_F_FACTOR, C_TO_F_OFFSET));
+            $send->("ttmean", "%.1f", localUnit($sum->{ttmean}, C_TO_F_FACTOR, C_TO_F_OFFSET));
+            $send->("hours",  "%d",   $sum->{hours});       # hours with data
+            $send->("model",  "%d",   $sum->{model});       # hours of them that are not measured
+            $doLog = 0;
+        }
+    }
 }
 
 # send out all queued name / value pairs via UDP
@@ -1227,10 +1261,13 @@ sub cleanupMQTT {
 
     # Outside of the log directory, because the values in the broker survive a restart as well
     my $topicsFile = "$lbpdatadir/mqtt_topics.json";
+    my $recording = $pcfg->param("SERVER.USEWEATHEROBS");
     my ($obsolete, $state, $changed) = update_topics(read_state($topicsFile), $topic, $mqttsep, [keys %mqttPublished], {
         dfc => { map { ($_ - 1 => 1) } keys %$dfcAllowed },     # setting starts with 1 for today (dfc0)
         hfc => $hfcAllowed,
         nxh => $nxhAllowed,
+        lxh => $recording ? $lxhAllowed : {},
+        lxd => $recording ? $lxdAllowed : {},
     });
     return() if !$changed;
 

@@ -153,11 +153,27 @@ Added by `grabber_openmeteo_airquality.pl`. Values are levels 0-7 (converted fro
 | Field         | Type         | Unit | Description                              |
 |---------------|--------------|------|------------------------------------------|
 | `probability` | number       | %    | Probability of precipitation             |
-| `rain1hr`     | number       | mm   | Precipitation in the last hour           |
-| `rainToday`   | number       | mm   | Total precipitation today                |
-| `snow1h`      | number\|null | cm   | Snow in the last hour                    |
+| `rain1hr`     | number\|null | mm   | Precipitation in the last 60 minutes     |
+| `rainRate`    | number\|null | mm/h | Precipitation rate, extrapolated from the current rain. Only from own and nearby stations |
+| `rainToday`   | number\|null | mm   | Total precipitation today                |
+| `snow1hr`     | number\|null | cm   | Snow in the last hour                    |
 | `snowToday`   | number\|null | cm   | Total snow today                         |
 | `type`        | string       | --   | Precipitation type: `"none"`, `"rain"`, `"snow"`, `"mixed"` |
+
+Where the values come from:
+
+| Source | `rain1hr` | `rainRate` | `rainToday` |
+|---|---|---|---|
+| Open-Meteo | last full hour | -- | full hours of today |
+| OpenWeather | last hour | -- | -- |
+| Visual Crossing | current hour | -- | past hours of today |
+| Weatherflow | -- | -- | today up to now |
+| Wetter Online | forecast for the current hour (upper value) | -- | forecast for the whole day (upper value) |
+| wttr.in | `precipMM` of the current weather | -- | -- |
+| FOSHK (native format) | last hour (`hourlyrainmm`) | `rainratemm` | today up to now |
+| FOSHK (WU format), Weather Underground | -- | `precipRate` | today up to now |
+
+If a station does not deliver a value, the one of the weather service is kept.
 
 ### current.temperature
 
@@ -443,6 +459,36 @@ Same structure as `current.wind`:
 | `direction`| number       | deg  | Wind direction in degrees (0--360)         |
 | `gust`     | number\|null | km/h | Wind gust speed                            |
 | `speed`    | number       | km/h | Wind speed                                 |
+
+---
+
+## hourlyobservations.json and dailyobservations.json
+
+Values of the last hours and days. `bin/observations.pl` writes them after every
+run of `fetch.pl` if the recording is switched on. The entries have the
+structure of the hourly and daily forecast with these differences:
+
+| Field | File | Description |
+|---|---|---|
+| `hour` | hourly | 0 = running hour, 1 = last complete hour, ... up to 72. Hours without data are left out |
+| `source` | hourly | `"measured"` (recorded from `current.json`) or `"model"` (Open-Meteo, for hours without a recording) |
+| `samples` | hourly | Number of recorded values in this hour |
+| `temperature.min`, `temperature.max` | hourly | Lowest and highest temperature of the hour, `air` is the mean |
+| `day` | daily | 0 = today up to now, 1 = yesterday, ... up to 31 |
+| `hours`, `modelHours` | daily | Hours with data, and how many of them come from the weather model |
+| `temperature.avg` | daily | Mean temperature |
+| `solarEnergy` | daily | Radiation in kWh/m2 |
+
+`precipitation.rainHigh` and `snowHigh` are the amounts of the hour or day.
+They are calculated from the increase of `rainToday` and `snowToday`. If a service has
+no daily amount, `rain1hr`, `snow1hr` or `rainRate` are applied to the time since the
+last sample, e.g. 6 mm/h for 10 minutes are 1 mm.
+
+The hours are stored in the SQLite table `hours` in `observations.db` in the data
+folder of the plugin (31 days). `datatoloxone.pl` sends the summaries `lxhN` (running
+hour and the N hours before) and `lxdN` (last N complete days, without today):
+`prec`, `snow`, `sr` (Wh/m2), `ttmin`, `ttmax`, `ttmean`, `hours` (hours with data) and
+`model` (hours of them that are not measured).
 
 ---
 

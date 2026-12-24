@@ -576,9 +576,9 @@ if ( $current ) {
     # precipitation
     my %precipitation;
 
-    ##### TO be verified: all rain parameters ?
-    $precipitation{rain1hr} = getFormatted('%.1f', $results, 'current', 'rain', '1h');                                         # cur_prec_1h, 1-hour precipitation in mm
-    $precipitation{snow1hr} = getFormattedMultiplied('%.1f', 0.1, $results, 'current', 'snow', '1h');                          # cur_snow_1h, 1-hour snow in cm (conversion from mm, API provides mm)
+    # The API leaves out rain and snow in dry weather
+    $precipitation{rain1hr} = getFormatted('%.1f', $results, 'current', 'rain', '1h') // 0;                                         # cur_prec_1h, 1-hour precipitation in mm
+    $precipitation{snow1hr} = getFormattedMultiplied('%.1f', 0.1, $results, 'current', 'snow', '1h') // 0;                          # cur_snow_1h, 1-hour snow in cm (conversion from mm, API provides mm)
     $precipitation{type} = getValue($results, 'current', 'weather', 0, 'main');                                                # type of precipitation (rain, snow), undef, if it is currently not raining/snowing
 
     $precipitation{probability} = getPercentage('%.1f', $results, 'hourly', 0, 'pop');                                         # cur_pop, probability in percent, API provides as decimal (e.g. 0.25 for 25%)

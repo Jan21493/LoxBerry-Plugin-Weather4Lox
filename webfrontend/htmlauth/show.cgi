@@ -221,6 +221,7 @@ ${"cur_pop"} = $cur->{precipitation}{probability};
 # TODO: Verify names
 ${"cur_prec_today"} = !$metric ? $cur->{precipitation}{rainToday}*0.0393700787 : $cur->{precipitation}{rainToday};
 ${"cur_prec_1hr"} = !$metric ? $cur->{precipitation}{rain1hr}*0.0393700787 : $cur->{precipitation}{rain1hr};
+${"cur_prec_rate"} = !$metric ? $cur->{precipitation}{rainRate}*0.0393700787 : $cur->{precipitation}{rainRate};
 ${"cur_snow"} = !$metric ? $cur->{precipitation}{snowToday}*0.393700787 : $cur->{precipitation}{snowToday};
 ${"cur_we_code"} = $cur->{weatherCode}{loxone};
 ${"cur_we_des"} = encode_utf8($lang_data->{weather_descriptions}{$cur->{weatherCode}{weather4lox}} // '-');

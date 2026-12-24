@@ -191,10 +191,11 @@ if (defined $rainToday) {
     $precipitation{rainToday} = $rainToday;
 }
 
-my $rain1hr   = getFormatted('%.2f', $obs, 'metric', 'precipRate');        # cur_prec_1hr   - 1h precipitation rate (mm)
-if (defined $rain1hr) {
-    LOGDEB "Adding/overwriting 1-hour precipitation with $rain1hr mm.";
-    $precipitation{rain1hr}   = $rain1hr;
+# Rate extrapolated from the current rain, not the amount of the last hour (rain1hr), which the WU format does not have
+my $rainRate  = getFormatted('%.2f', $obs, 'metric', 'precipRate');        # cur_prec_rate  - precipitation rate (mm/h)
+if (defined $rainRate) {
+    LOGDEB "Adding/overwriting precipitation rate with $rainRate mm/h.";
+    $precipitation{rainRate}  = $rainRate;
 }
 $cur->{precipitation} = \%precipitation;
 
