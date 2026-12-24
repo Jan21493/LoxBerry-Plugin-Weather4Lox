@@ -29,6 +29,7 @@ use IO::Socket; # For sending UDP packages
 use Time::Piece;
 use Net::MQTT::Simple;
 use lib "$lbpbindir/lib";
+use Weather4Lox::MqttTopics qw(update_topics);
 use Weather4Lox::Staleness qw(role_intervals check_staleness stale_flags read_state write_state);
 use Weather4Lox::Observations qw(@LXH_PERIODS @LXD_PERIODS summary);
 #use Data::Dumper;
@@ -88,6 +89,7 @@ if ($mqttStructured) {
 }
 our $sendMQTT         = 0;
 our $mqtt;
+our %mqttPublished;                            # all topics that were sent in this run
 our $data;
 
 # Hash that tracks every template variable set via sendToLox().
@@ -292,18 +294,18 @@ sendToLox($toMS, $doLog, $location->{latitude}, "cur", "loc", "lat");
 sendToLox($toMS, $doLog, $location->{longitude}, "cur", "loc", "long");
 sendToLox($toMS, $doLog, $location->{elevation}, "cur", "loc", "el");
 sendToLox($toMS, $doLog, localUnit($cur->{temperature}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt");
-sendToLox($toMS, $doLog, localUnit($cur->{temperature}{feelsLike}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt_fl");
+sendToLox($toMS, $doLog, localUnit(feelsLike($cur), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt_fl");
 sendToLox($toMS, $doLog, $cur->{humidity}, "cur", "hu");
 sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($cur->{wind}{direction})} // '-', "cur", "w_dirdes");
 sendToLox($toMS, $doLog, $cur->{wind}{direction}, "cur", "w_dir");
 sendToLox($toMS, $doLog, localUnit($cur->{wind}{speed}, KMH_TO_MPH), "cur", "w_sp");
 sendToLox($toMS, $doLog, localUnit($cur->{wind}{gust}, KMH_TO_MPH), "cur", "w_gu");
-sendToLox($toMS, $doLog, localUnit(windChill($cur->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "w_ch");
+sendToLox($toMS, $doLog, localUnit(windChill($cur), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "w_ch");
 sendToLox($toMS, $doLog, localUnit($cur->{pressure}, HPA_TO_INHG), "cur", "pr");
 sendToLox($toMS, $doLog, localUnit($cur->{dewpoint}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "dp");
 sendToLox($toMS, $doLog, localUnit($cur->{visibility}, KMH_TO_MPH), "cur", "vis");
 sendToLox($toMS, $doLog, $cur->{solarRadiation}, "cur", "sr");
-sendToLox($toMS, $doLog, localUnit(heatIndex($cur->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "hi");
+sendToLox($toMS, $doLog, localUnit(heatIndex($cur), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "hi");
 sendToLox($toMS, $doLog, $cur->{uvIndex}, "cur", "uvi");
 sendToLox($toMS, $doLog, $cur->{precipitation}{probability}, "cur", "pop");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rainToday} // 0, MM_TO_INCH), "cur", "prec_today");
@@ -467,13 +469,13 @@ foreach my $hfcEntry (@$hfc) {
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays}[$hfc_date->wday - 1] // $hfc_date->strftime('%A'), "hfc${per}", "wday");
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays_short}[$hfc_date->wday - 1] // $hfc_date->strftime('%a'), "hfc${per}", "wday_sh");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{temperature}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt");
-    sendToLox($toMS, $doLog, localUnit($hfcEntry->{temperature}{feelsLike}, C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt_fl");
+    sendToLox($toMS, $doLog, localUnit(feelsLike($hfcEntry), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt_fl");
     sendToLox($toMS, $doLog, $hfcEntry->{precipitation}{probability}, "hfc${per}", "pop");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{precipitation}{rainHigh} // 0, MM_TO_INCH), "hfc${per}", "prec");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{precipitation}{snowHigh} // 0, CM_TO_INCH), "hfc${per}", "snow");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{wind}{speed}, KMH_TO_MPH), "hfc${per}", "w_sp");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{wind}{gust}, KMH_TO_MPH), "hfc${per}", "w_gu");
-    sendToLox($toMS, $doLog, localUnit(windChill($hfcEntry->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "w_ch");
+    sendToLox($toMS, $doLog, localUnit(windChill($hfcEntry), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "w_ch");
     sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($hfcEntry->{wind}{direction})} // '-', "hfc${per}", "w_dirdes");
     sendToLox($toMS, $doLog, $hfcEntry->{wind}{direction}, "hfc${per}", "w_dir");
     sendToLox($toMS, $doLog, $hfcEntry->{humidity}, "hfc${per}", "hu");
@@ -489,7 +491,7 @@ foreach my $hfcEntry (@$hfc) {
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{age}, "hfc${per}", "moon_a");
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{phase}, "hfc${per}", "moon_ph");
     sendToLox($toMS, $doLog, $hfcEntry->{solarRadiation}, "hfc${per}", "sr");
-    sendToLox($toMS, $doLog, localUnit(heatIndex($hfcEntry->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "hi");
+    sendToLox($toMS, $doLog, localUnit(heatIndex($hfcEntry), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "hi");
     sendToLox($toMS, $doLog, $hfcEntry->{cloudCover}, "hfc${per}", "sky");
     sendToLox($toMS, $doLog, $langData->{weather_descriptions}{$hfcEntry->{weatherCode}{weather4lox}} // '-', "hfc${per}", "sky_des");
 
@@ -581,7 +583,7 @@ for my $p (@periods) {
     $toMS = $nxhAllowed->{$p};
 
     my $logmsg = "Aggregating hourly forecasts (sum, min or max - depending on the parameter) for next $p hours (nxh${p})";
-    if (!$toMS) {
+    if ($toMS) {
         LOGINF "$logmsg and sending data to MS (as configured).";
     } else {
         LOGDEB "$logmsg, but not sending data to MS (as configured).";
@@ -636,6 +638,9 @@ if ($sendUDP) {
     sendUDP();
     LOGOK "Data sent to Loxone via UDP finished.";
 }
+
+# remove the values from the MQTT broker that are no longer sent after a change of the settings
+cleanupMQTT();
 
 # Close HTML database
 print {$weatherDataHandle} "</body>\n</html>"
@@ -990,7 +995,7 @@ if ($emu && $emuStale && ($staleFlags->{cur_primaryStale} || $staleFlags->{hfc_p
     print F $curDate->strftime('%a') . ";\t";                            # Weekday (abbreviated)
     printf F "%02d;\t",$curDate->hour;                                 # Local time (hour)
     printf F "%1.2f;\t", $cur->{temperature}{air};                       # Temperature in Celsius
-    printf F "%1.1f;\t", $cur->{temperature}{feelsLike} // $cur->{temperature}{air} // 0 ;       # Feels like temperature in Celsius
+    printf F "%1.1f;\t", feelsLike($cur) // $cur->{temperature}{air} // 0 ;       # Feels like temperature in Celsius
     printf F "%1d;\t", $cur->{wind}{speed} // 0;                         # Wind speed in km/h
     printf F "%1d;\t", $cur->{wind}{direction} // 0;                     # Wind direction in degrees
     printf F "%1d;\t", $cur->{wind}{gust} // $cur->{wind}{speed} // 0;   # Wind gust in km/h
@@ -1043,7 +1048,7 @@ if ($emu && $emuStale && ($staleFlags->{cur_primaryStale} || $staleFlags->{hfc_p
         print F $hfc_date->strftime('%a') . ";\t";                                 # Weekday abbreviation
         printf F "%02d;\t",$hfc_date->hour;
         printf F "%1.2f;\t", $hfcEntry->{temperature}{air} // 0;                   # Temperature in Celsius
-        printf F "%1.2f;\t", $hfcEntry->{temperature}{feelsLike} // $hfcEntry->{temperature}{air} // 0;   # Feels like temperature in Celsius
+        printf F "%1.2f;\t", feelsLike($hfcEntry) // $hfcEntry->{temperature}{air} // 0;   # Feels like temperature in Celsius
         printf F "%1d;\t", $hfcEntry->{wind}{speed} // 0;                          # Wind speed in km/h
         printf F "%1d;\t", $hfcEntry->{wind}{direction} // 0;                      # Wind direction in degrees
         printf F "%1d;\t", $hfcEntry->{wind}{gust} // $hfcEntry->{wind}{speed} // 0; # Wind gust in km/h
@@ -1199,26 +1204,6 @@ sub sendUDP {
 }
 
 
-# Wind chill and heat index in degrees Celsius. Some services never deliver them, others only if it feels colder
-# (wind chill) or warmer (heat index) than the air temperature. In these cases use the feels-like temperature on the
-# matching side of the air temperature, otherwise the air temperature itself.
-# Parameter:
-#   temperature: hash with air, feelsLike, windChill and heatIndex
-# Returns undef if none of the values is available.
-sub windChill {
-    my ($temperature) = @_;
-    return $temperature->{windChill} if defined $temperature->{windChill};
-    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
-    return $values[0];
-}
-
-sub heatIndex {
-    my ($temperature) = @_;
-    return $temperature->{heatIndex} if defined $temperature->{heatIndex};
-    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
-    return $values[-1];
-}
-
 # Convert a metric value to the configured units. A missing value (undef) stays missing.
 sub localUnit {
     my ($value, $factor, $offset) = @_;
@@ -1260,12 +1245,46 @@ sub sendMQTT {
             }
             # Send the topic and value to the MQTT broker as a retained message
             $mqtt->retain($topic . "/" . $mtopic, encode_utf8($value));
+            $mqttPublished{$topic . "/" . $mtopic} = 1;
         };
         if ($@) {
             my $error = $@ || 'Unknown failure';
             LOGERR "An error occurred - $error";
         };
     };
+}
+
+##########################################################################
+# Delete topics from the MQTT broker that are no longer used, because the top-level topic, the structure of the topics
+# or the selected periods were changed in the settings (see Weather4Lox::MqttTopics)
+
+sub cleanupMQTT {
+    return() if !$sendMQTT;
+
+    # Outside of the log directory, because the values in the broker survive a restart as well
+    my $topicsFile = "$lbpdatadir/mqtt_topics.json";
+    my ($obsolete, $state, $changed) = update_topics(read_state($topicsFile), $topic, $mqttsep, [keys %mqttPublished], {
+        dfc => { map { ($_ - 1 => 1) } keys %$dfcAllowed },     # setting starts with 1 for today (dfc0)
+        hfc => $hfcAllowed,
+        nxh => $nxhAllowed,
+    });
+    return() if !$changed;
+
+    eval {
+        for my $name (@$obsolete) {
+            LOGDEB "Deleting unused topic from MQTT broker: $name";
+            $mqtt->retain($name, '');
+        }
+        # Without a connection the messages are lost. Keep the old list to try it again next time.
+        die "no connection to the MQTT broker\n" if !$mqtt->tick(0);
+    };
+    if ($@) {
+        LOGWARN "Cannot delete unused topics from the MQTT broker: $@";
+        return();
+    }
+    LOGOK "Deleted " . scalar(@$obsolete) . " unused topic(s) from the MQTT broker." if @$obsolete;
+    write_state($topicsFile, $state) or LOGWARN "Cannot write $topicsFile: $!";
+    return();
 }
 
 sub mqttconnect
@@ -1309,6 +1328,7 @@ sub mqttconnect
     # Update Plugin Status
     LOGINF "Publishing " . $topic . "/plugin/lastupdate_epoche" . " " . time();
     $mqtt->retain($topic . "/plugin/lastupdate_epoche", time());
+    $mqttPublished{$topic . "/plugin/lastupdate_epoche"} = 1;
 
     # Read the answer of the broker. If it is still unread when this script ends, the system resets
     # the connection and the values that were sent last can get lost.

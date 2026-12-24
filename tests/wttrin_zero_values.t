@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 # 0 is a value: grabber_wttrin.pl must not treat 0 % chance of rain or a dew point of 0 °C as missing in the daily
-# forecast. Runs the grabber with stubbed LoxBerry modules and API answer. No network access.
+# forecast. The feels-like temperature is not the wind chill. Runs the grabber with stubbed LoxBerry modules and API answer. No network access.
 
 use strict;
 use warnings;
@@ -93,5 +93,19 @@ is($day->{wind}{avg}{speed}, 4, 'calm hours count for the average wind speed');
 $day = daily(map { {} } 1 .. 8);
 is($day->{precipitation}{probability}, undef, 'chance of rain is missing if it is not delivered');
 is($day->{humidity}{max}, undef, 'so is the humidity');
+
+fixture('answer.json', encode_json({
+    current_condition => [{ localObsDateTime => '2026-07-23 01:00 PM', temp_C => '28', FeelsLikeC => '30', humidity => '60',
+        windspeedKmph => '10', weatherCode => '113', weatherDesc => [{ value => 'Sunny' }] }],
+    nearest_area => [{ latitude => '46.6', longitude => '13.8', areaName => [{ value => 'Villach' }], country => [{ value => 'Austria' }] }],
+    weather => [{ date => '2026-07-23', hourly => [], astronomy => [{ sunrise => '05:30 AM', sunset => '08:50 PM' }] }],
+}));
+{
+    local $ENV{WTTR_TEST_HOME} = $dir;
+    is(system($^X, "-I$dir/sdk", "$root/bin/grabber_wttrin.pl", '--current'), 0, 'grabber runs');
+    open(my $fh, '<:raw', "$dir/current.json") or die $!;
+    is_deeply(decode_json(do { local $/; <$fh> })->{current}{temperature},
+        { air => 28, feelsLike => 30, windChill => undef, heatIndex => undef }, 'no wind chill of 30 degrees in summer');
+}
 
 done_testing();

@@ -181,8 +181,11 @@ If a station does not deliver a value, the one of the weather service is kept.
 |------------|--------|------|------------------------------------|
 | `air`      | number | C    | Current air temperature            |
 | `feelsLike`| number | C    | Apparent ("feels like") temperature|
-| `heatIndex`| number | C    | Heat index                         |
-| `windChill`| number | C    | Wind chill temperature             |
+| `heatIndex`| number\|null | C    | Heat index                   |
+| `windChill`| number\|null | C    | Wind chill temperature       |
+
+`heatIndex` and `windChill` are only set if the service or station really delivers them, never from `feelsLike`.
+`datatoloxone.pl` calculates missing values from air temperature, humidity and wind speed (see README).
 
 ### current.time
 

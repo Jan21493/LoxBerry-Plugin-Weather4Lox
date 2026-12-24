@@ -204,18 +204,18 @@ ${"cur_loc_lat"} = $location->{latitude};
 ${"cur_loc_long"} = $location->{longitude};
 ${"cur_loc_el"} = $location->{elevation};
 ${"cur_tt"} = !$metric ? $cur->{temperature}{air}*1.8+32 : $cur->{temperature}{air};
-${"cur_tt_fl"} = !$metric ? $cur->{temperature}{feelsLike}*1.8+32 : $cur->{temperature}{feelsLike};
+${"cur_tt_fl"} = !$metric ? feelsLike($cur)*1.8+32 : feelsLike($cur);
 ${"cur_hu"} = $cur->{humidity};
 ${"cur_w_dirdes"} = encode_utf8(getWindDirectionLabel($cur->{wind}{direction}, \%L) // '');
 ${"cur_w_dir"} = $cur->{wind}{direction};
 ${"cur_w_sp"} = !$metric ? $cur->{wind}{speed}*0.621371192 : $cur->{wind}{speed};
 ${"cur_w_gu"} = !$metric ? $cur->{wind}{gust}*0.621371192 : $cur->{wind}{gust};
-${"cur_w_ch"} = !$metric ? $cur->{temperature}{windChill}*1.8+32 : $cur->{temperature}{windChill};
+${"cur_w_ch"} = !$metric ? windChill($cur)*1.8+32 : windChill($cur);
 ${"cur_pr"} = !$metric ? $cur->{pressure}*0.0295301 : $cur->{pressure};
 ${"cur_dp"} = !$metric ? $cur->{dewpoint}*1.8+32 : $cur->{dewpoint};
 ${"cur_vis"} = !$metric ? $cur->{visibility}*0.621371192 : $cur->{visibility};
 ${"cur_sr"} = $cur->{solarRadiation};
-${"cur_hi"} = !$metric ? $cur->{heatIndex}*1.8+32 : $cur->{heatIndex};
+${"cur_hi"} = !$metric ? heatIndex($cur)*1.8+32 : heatIndex($cur);
 ${"cur_uvi"} = $cur->{uvIndex};
 ${"cur_pop"} = $cur->{precipitation}{probability};
 # TODO: Verify names
@@ -398,13 +398,13 @@ if ($hfc) {
         ${"hfc${per}_wday"} = encode_utf8($hfcDate->day_name);
         ${"hfc${per}_wday_sh"} = encode_utf8($hfcDate->day_abbr);
         ${"hfc${per}_tt"} = !$metric ? $hfcEntry->{temperature}{air}*1.8+32 : $hfcEntry->{temperature}{air};
-        ${"hfc${per}_tt_fl"} = !$metric ? $hfcEntry->{temperature}{feelsLike}*1.8+32 : $hfcEntry->{temperature}{feelsLike};
+        ${"hfc${per}_tt_fl"} = !$metric ? feelsLike($hfcEntry)*1.8+32 : feelsLike($hfcEntry);
         ${"hfc${per}_pop"} = $hfcEntry->{precipitation}{probability};
         ${"hfc${per}_prec"} = !$metric ? $hfcEntry->{precipitation}{rainHigh}*0.0393700787 : $hfcEntry->{precipitation}{rainHigh};
         ${"hfc${per}_snow"} = !$metric ? $hfcEntry->{precipitation}{snowHigh}*0.393700787 : $hfcEntry->{precipitation}{snowHigh};
         ${"hfc${per}_w_sp"} = !$metric ? $hfcEntry->{wind}{speed}*0.621371192 : $hfcEntry->{wind}{speed};
         ${"hfc${per}_w_gu"} = !$metric ? $hfcEntry->{wind}{gust}*0.621371192 : $hfcEntry->{wind}{gust};
-        ${"hfc${per}_w_ch"} = !$metric ? $hfcEntry->{temperature}{feelsLike}*1.8+32 : $hfcEntry->{temperature}{feelsLike};
+        ${"hfc${per}_w_ch"} = !$metric ? windChill($hfcEntry)*1.8+32 : windChill($hfcEntry);
         ${"hfc${per}_w_dirdes"} = encode_utf8(getWindDirectionLabel($hfcEntry->{wind}{direction}, \%L) // '');
         ${"hfc${per}_w_dir"} = $hfcEntry->{wind}{direction};
         ${"hfc${per}_hu"} = $hfcEntry->{humidity};
@@ -419,7 +419,7 @@ if ($hfc) {
         ${"hfc${per}_moon_a"} = $hfcEntry->{moon}{age};
         ${"hfc${per}_moon_ph"} = $hfcEntry->{moon}{phase};
         ${"hfc${per}_sr"} = $hfcEntry->{solarRadiation};
-        ${"hfc${per}_hi"} = !$metric ? $hfcEntry->{heatIndex}*1.8+32 : $hfcEntry->{heatIndex};
+        ${"hfc${per}_hi"} = !$metric ? heatIndex($hfcEntry)*1.8+32 : heatIndex($hfcEntry);
         ${"hfc${per}_sky"} = $hfcEntry->{cloudCover};
         ${"hfc${per}_sky_des"} = encode_utf8($lang_data->{weather_descriptions}{$hfcEntry->{weatherCode}{weather4lox}} // '-');
 

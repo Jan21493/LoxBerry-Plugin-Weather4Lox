@@ -106,6 +106,7 @@ for my $decoder (@decoders) {
     die "Cannot fork: $!" unless defined $pid;
     if (!$pid) {
         $LoxBerry::System::lbplogdir = $dir;
+        $LoxBerry::System::lbpdatadir = $dir;    # keep the remembered MQTT topics of the installed plugin
         $LoxBerry::System::lbpplugindir = 'weather4lox';
         $LoxBerry::System::lbpbindir = "$FindBin::Bin/../bin";
         $LoxBerry::System::lbpconfigdir = "$installedHome/config/plugins/weather4lox";
@@ -124,6 +125,7 @@ for my $decoder (@decoders) {
                 return { brokerhost => 'test.invalid', brokerport => 1883 };
             };
             *Net::MQTT::Simple::new = sub { return bless {}, 'Net::MQTT::Simple' };
+            *Net::MQTT::Simple::tick = sub { return 1 };
             *Net::MQTT::Simple::retain = sub {
                 my (undef, $topic, $value) = @_;
                 die "Published partial HTML\n" if $decoder ne 'legacy'

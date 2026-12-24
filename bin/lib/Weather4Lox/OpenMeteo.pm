@@ -337,8 +337,8 @@ sub current_data {
         temperature => {
             air       => $air,
             feelsLike => $feelsLike,
-            windChill => (defined $feelsLike && defined $air && $feelsLike < $air) ? $feelsLike : undef,
-            heatIndex => (defined $feelsLike && defined $air && $feelsLike > $air) ? $feelsLike : undef,
+            windChill => undef,
+            heatIndex => undef,
         },
         humidity       => _num('%.0f', $cur->{relative_humidity_2m}),
         wind           => _wind($cur->{wind_direction_10m}, $cur->{wind_speed_10m}, $cur->{wind_gusts_10m}, \%opt),

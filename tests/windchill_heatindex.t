@@ -1,7 +1,8 @@
 #!/usr/bin/perl
 
-# Most weather services do not deliver wind chill and heat index, or only one of them at a time. This test runs the
-# complete datatoloxone.pl with stubbed LoxBerry modules and checks the values for Loxone and the Cloud Emulator.
+# Most weather services do not deliver wind chill and heat index, so datatoloxone.pl calculates them. This test checks
+# the formulas, then it runs the complete datatoloxone.pl with stubbed LoxBerry modules and checks the values for
+# Loxone and the Cloud Emulator.
 
 use strict;
 use warnings;
@@ -36,8 +37,8 @@ sub contents {
 fixture("$dir/sdk/LoxBerry/System.pm", <<'PERL');
 package LoxBerry::System;
 use Exporter 'import';
-our @EXPORT = qw($lbhomedir $lbpconfigdir $lbphtmldir $lbplogdir $lbpbindir $lbpplugindir $lbptemplatedir lblanguage);
-our $lbhomedir = our $lbpconfigdir = our $lbplogdir = $ENV{W4L_TEST_HOME};
+our @EXPORT = qw($lbhomedir $lbpconfigdir $lbphtmldir $lbplogdir $lbpdatadir $lbpbindir $lbpplugindir $lbptemplatedir lblanguage);
+our $lbhomedir = our $lbpconfigdir = our $lbplogdir = our $lbpdatadir = $ENV{W4L_TEST_HOME};
 our $lbpbindir = "$lbhomedir/bin";
 our $lbpplugindir = 'weather4lox';
 our $lbphtmldir = "$lbhomedir/webfrontend/html/plugins/weather4lox";
@@ -71,8 +72,9 @@ local $ENV{TZ} = 'UTC';
 
 my $now = time();
 sub entry {
-    my ($epoch, $temperature, $wind) = @_;
+    my ($epoch, $temperature, $wind, $humidity) = @_;
     return {
+        humidity => $humidity,
         time => { epoch => $epoch, datetime => 'test' }, temperature => $temperature,
         wind => { direction => 90, %{ $wind // {} } },
         weatherCode => { weather4lox => 'clear', loxone => 1 },
@@ -109,29 +111,77 @@ sub is_value {
         or diag('got ' . ($got // 'nothing') . ", expected $expected");
 }
 
+{
+    sub LOGDEB ($) {}
+    sub LOGINF ($) {}
+    sub LOGWARN ($) {}
+    sub LOGOK ($) {}
+    sub LOGERR ($) {}
+    sub LOGCRIT ($) {}
+    require "$root/bin/grabber_utils.pl";
+}
+
+subtest 'wind chill formula' => sub {
+    # Expected values were calculated separately with the JAG/TI formula
+    is_value(getWindChill(-10, 20), -17.9, '-10 degrees, 20 km/h');
+    is_value(getWindChill(0, 30), -6.5, '0 degrees, 30 km/h');
+    is_value(getWindChill(5, 10), 2.7, '5 degrees, 10 km/h');
+    is_value(getWindChill(10, 50), 10, 'air temperature from 10 degrees on');
+    is_value(getWindChill(-5, 4.8), -5, 'air temperature if there is hardly any wind');
+    is(getWindChill(undef, 20), undef, 'no temperature');
+    is(getWindChill(5, undef), undef, 'no wind speed');
+    is_value(getWindChill(25, undef), 25, 'the wind speed is not needed if it is warm');
+};
+
+subtest 'heat index formula' => sub {
+    # Expected values were calculated separately with the Rothfusz formula (105.8 F and 105.2 F)
+    is_value(getHeatIndex(32.2, 70), 41, '32.2 degrees (90 F), 70 %');
+    is_value(getHeatIndex(35, 50), 40.7, '35 degrees (95 F), 50 %');
+    is_value(getHeatIndex(26.6, 90), 26.6, 'air temperature below 26.7 degrees');
+    is_value(getHeatIndex(35, 39), 35, 'air temperature below 40 % humidity');
+    is_value(getHeatIndex(26.7, 40), 26.7, 'never below the air temperature');
+    is(getHeatIndex(undef, 70), undef, 'no temperature');
+    is(getHeatIndex(30, undef), undef, 'no humidity');
+    is_value(getHeatIndex(5, undef), 5, 'the humidity is not needed if it is cold');
+};
+
 subtest 'service without wind chill and heat index' => sub {
     my ($values, $emulator) = run_script(1,
-        [{ air => 25.4, feelsLike => 26.1, windChill => undef, heatIndex => undef }, { speed => 10, gust => 15 }],
-        [{ air => 2, feelsLike => -3.5 }, { speed => 20 }],
-        [{ air => 30 }, { speed => 20, gust => 45 }]);
-    is_value($values->{cur_hi}, 26.1, 'warmer than the air: heat index is the feels-like temperature');
-    is_value($values->{cur_w_ch}, 25.4, 'warmer than the air: wind chill is the air temperature');
-    is_value($values->{hfc1_w_ch}, -3.5, 'colder than the air: wind chill is the feels-like temperature');
-    is_value($values->{hfc1_hi}, 2, 'colder than the air: heat index is the air temperature');
-    is_value($values->{hfc2_w_ch}, 30, 'no feels-like temperature: wind chill is the air temperature');
-    is_value($values->{hfc2_hi}, 30, 'no feels-like temperature: heat index is the air temperature');
+        [{ air => 25.4, feelsLike => 26.1, windChill => undef, heatIndex => undef }, { speed => 10, gust => 15 }, 60],
+        [{ air => 2, feelsLike => -3.5 }, { speed => 20 }, 80],
+        [{ air => 30, feelsLike => 33 }, { speed => 20, gust => 45 }, 70]);
+    is_value($values->{cur_w_ch}, 25.4, 'mild: wind chill is the air temperature');
+    is_value($values->{cur_hi}, 25.4, 'mild: heat index is the air temperature');
+    is_value($values->{cur_tt_fl}, 26.1, 'mild: feels-like temperature of the service');
+    is_value($values->{hfc1_w_ch}, -2.7, 'cold: wind chill is calculated');
+    is_value($values->{hfc1_hi}, 2, 'cold: heat index is the air temperature');
+    is_value($values->{hfc1_tt_fl}, -3.5, 'cold: feels-like temperature of the service');
+    is_value($values->{hfc2_w_ch}, 30, 'hot: wind chill is the air temperature');
+    is_value($values->{hfc2_hi}, 35, 'hot: heat index is calculated');
+    is_value($values->{hfc2_tt_fl}, 33, 'hot: feels-like temperature of the service');
 
     is(scalar(@$emulator), 3, 'emulator file has the current values and two hours') or return;
     is_value($emulator->[1][4], -3.5, 'emulator: feels-like temperature');
     is_value($emulator->[1][7], 20, 'emulator: gusts are not lower than the wind if the service has no gusts');
-    is_value($emulator->[2][4], 30, 'emulator: air temperature if the feels-like temperature is missing');
     is_value($emulator->[2][7], 45, 'emulator: delivered gusts are kept');
+};
+
+subtest 'service without feels-like temperature' => sub {
+    my ($values, $emulator) = run_script(1, [{ air => 2 }, { speed => 20 }, 80],
+        [{ air => 30 }, { speed => 20 }, 70], [{ air => 15 }, { speed => 20 }, 70], [{ air => 30 }, { speed => 20 }]);
+    is_value($values->{cur_tt_fl}, -2.7, 'cold: wind chill');
+    is_value($values->{hfc1_tt_fl}, 35, 'hot: heat index');
+    is_value($values->{hfc2_tt_fl}, 15, 'mild: air temperature');
+    is($values->{hfc3_tt_fl}, undef, 'hot, but no humidity: nothing is sent');
+    is(scalar(@$emulator), 4, 'emulator file has the current values and three hours') or return;
+    is_value($emulator->[1][4], 35, 'emulator: the same calculation');
+    is_value($emulator->[3][4], 30, 'emulator: needs a value, so it gets the air temperature');
 };
 
 subtest 'delivered values are not changed' => sub {
     my ($values) = run_script(1,
-        [{ air => 3, feelsLike => 1, windChill => 0, heatIndex => 3.3 }, { speed => 10 }],
-        [{ air => 28, feelsLike => 29, windChill => 27.9, heatIndex => 31 }, { speed => 10 }]);
+        [{ air => 3, feelsLike => 1, windChill => 0, heatIndex => 3.3 }, { speed => 10 }, 80],
+        [{ air => 28, feelsLike => 29, windChill => 27.9, heatIndex => 31 }, { speed => 10 }, 60]);
     is_value($values->{cur_w_ch}, 0, 'wind chill 0 degrees is a value');
     is_value($values->{cur_hi}, 3.3, 'heat index');
     is_value($values->{hfc1_w_ch}, 27.9, 'hourly wind chill');
@@ -139,17 +189,20 @@ subtest 'delivered values are not changed' => sub {
 };
 
 subtest 'Fahrenheit' => sub {
-    my ($values) = run_script(0, [{ air => 25, feelsLike => 30 }, { speed => 10 }], [{ air => 5, feelsLike => 0 }, { speed => 10 }]);
-    is_value($values->{cur_w_ch}, 77, 'wind chill');
-    is_value($values->{cur_hi}, 86, 'heat index');
-    is_value($values->{hfc1_w_ch}, 32, 'hourly wind chill');
+    my ($values) = run_script(0, [{ air => 32.2, feelsLike => 30 }, { speed => 10 }, 70], [{ air => 5 }, { speed => 10 }, 80]);
+    is_value($values->{cur_w_ch}, 89.96, 'wind chill');
+    is_value($values->{cur_hi}, 105.8, 'heat index');
+    is_value($values->{hfc1_w_ch}, 36.86, 'hourly wind chill');
     is_value($values->{hfc1_hi}, 41, 'hourly heat index');
 };
 
-subtest 'no temperature at all' => sub {
-    my ($values) = run_script(1, [{}, { speed => 10 }], [{ air => 5 }, { speed => 10 }]);
-    is($values->{cur_w_ch}, undef, 'no wind chill is sent');
-    is($values->{cur_hi}, undef, 'no heat index is sent');
+subtest 'values for the calculation are missing' => sub {
+    my ($values) = run_script(1, [{}, { speed => 10 }, 80], [{ air => 5 }, {}, undef], [{ air => 30 }, {}, undef]);
+    is($values->{cur_w_ch}, undef, 'no temperature: no wind chill is sent');
+    is($values->{cur_hi}, undef, 'no temperature: no heat index is sent');
+    is($values->{hfc1_w_ch}, undef, 'no wind speed: no wind chill is sent');
+    is_value($values->{hfc1_hi}, 5, 'the heat index does not need the wind');
+    is($values->{hfc2_hi}, undef, 'no humidity: no heat index is sent');
 };
 
 done_testing();

@@ -112,6 +112,13 @@ The structured MQTT topics setting only changes MQTT names (`cur/loc/n`
 instead of `cur_loc_n`), preserving underscores within fields such as `we_des`.
 Run `prove tests/datatoloxone_names.t` to check name separation without LoxBerry.
 
+`datatoloxone.pl` remembers the MQTT topics it has sent in `mqtt_topics.json` in the
+data directory. After a change of the top-level topic, the structured topics setting or
+the selected `dfcN`, `hfcN` and `nxhN`, the next run removes the topics that are no longer
+used from the broker. Topics are never removed just because data is missing, and topics
+from the time before this file existed are not known. Run `prove tests/mqtt_topics.t` to
+check this without LoxBerry.
+
 Values that a weather service does not deliver are not sent to Loxone, neither
 via MQTT and UDP nor on `weatherdata.html`, because 0 would look like a real
 measurement. With MQTT, an empty retained message also removes the previous value
@@ -119,6 +126,19 @@ from the broker. Rain and snow are the exception: some services leave them out i
 dry weather, so they are sent as 0. The aggregated `nxhN` values are only sent if
 at least one hour delivers them. Run `prove tests/missing_values.t` to check this
 without LoxBerry.
+
+Most services do not deliver wind chill (`w_ch`) and heat index (`hi`), so
+`datatoloxone.pl` calculates them the same way for all services:
+
+| Value | Formula | Used for | Otherwise |
+|---|---|---|---|
+| Wind chill | JAG/TI (2001) | below 10 °C and wind above 4.8 km/h | air temperature |
+| Heat index | Rothfusz | from 26.7 °C and 40 % humidity on | air temperature |
+
+Values of a weather station are used as delivered. There is no common formula for
+the feels-like temperature (`tt_fl`), so the value of the service is used. If it is
+missing, it is the wind chill below 10 °C and the heat index above. Run
+`prove tests/windchill_heatindex.t` to check this without LoxBerry.
 
 Classic theme previews in `show.cgi` also retain the selected iconset directory;
 run `prove tests/show_template_vars.t` to check preview variable substitution.

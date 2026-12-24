@@ -133,13 +133,9 @@ $cur->{time}{epoch}      = $currentEpoch;                                    # c
 
 # Temperature
 my $temp = stationValue('%.1f', 'cur_tt', -100);
-$cur->{temperature}{air} = $temp if defined $temp;                           # cur_tt - air temperature (C)
-
-# Wind chill is only relevant if it differs significantly from the actual temperature
 my $windChill = stationValue('%.1f', 'cur_w_ch', -100);
-if (defined $windChill && (defined $temp && abs($windChill - $temp) > 0.1 || !defined $cur->{temperature}{windChill})) {
-    $cur->{temperature}{windChill} = $windChill;                             # cur_w_ch - wind chill (C)
-}
+# cur_tt, cur_tt_fl, cur_w_ch and cur_hi - only values that the station delivers replace those of the weather service
+setStationTemperatures($cur, air => $temp, windChill => $windChill);
 
 # Wind data
 my $windDir = stationValue('%.0f', 'cur_w_dir', 0);
