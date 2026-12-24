@@ -26,6 +26,7 @@ my %expected = (
     wetteronline         => ['primary', 3],
     wttrin               => ['primary', 3],
     visualcrossing       => ['primary', 5],
+    brightsky            => ['primary', 3],
 );
 
 my @grabbers = grep { !/\/grabber_utils\.pl$/ }

@@ -147,6 +147,18 @@ eval {
         ($response, $apicheck_error) = verifyApiCall(url => $queryURL, path => ['latitude']);
     }
 
+    if (!$apicheck_error && ( ( ($R->{getdata})         && ($R->{weatherservice}    // '') eq "brightsky") ||
+                              ( ($R->{usealternatedfc}) && ($R->{weatherservicedfc} // '') eq "brightsky") ||
+                              ( ($R->{usealternatehfc}) && ($R->{weatherservicehfc} // '') eq "brightsky") ) ) {
+        push @checks, "\n" . $L{'SETTINGS.SAVING_CHECK_BRIGHTSKY'};
+        my $url      = "https://api.brightsky.dev";
+        my $queryURL = "$url/current_weather?lat=" . ($central_lat // '') . "&lon=" . ($central_long // '');
+        push @checks, " - Checking Bright Sky API: $queryURL";
+
+        # Verify API call and check if response contains expected 'timestamp' element
+        ($response, $apicheck_error) = verifyApiCall(url => $queryURL, path => ['weather', 'timestamp']);
+    }
+
     if (!$apicheck_error && ( ( ($R->{getdata})         && ($R->{weatherservice}    // '') eq "wttrin") ||
                               ( ($R->{usealternatedfc}) && ($R->{weatherservicedfc} // '') eq "wttrin") ||
                               ( ($R->{usealternatehfc}) && ($R->{weatherservicehfc} // '') eq "wttrin") ) ) {

@@ -59,7 +59,7 @@ Provider keys remain unchanged; OpenMeteo uses the existing `openmeteoAq` key.
 
 | `role` | Bedeutung | Anbieter |
 |---|---|---|
-| `primary` | Wetterdienst mit allen typischen Wetterdaten | OpenWeather, WetterOnline, Visual Crossing, WeatherFlow, wttr.in |
+| `primary` | Wetterdienst mit allen typischen Wetterdaten | OpenWeather, WetterOnline, Visual Crossing, WeatherFlow, wttr.in, Bright Sky |
 | `localStation` | lokale (eigene) Wetterstation zur Verbesserung der Wetterdaten | FOSHKplugin (WU- und NATIVE-Format), WU Upload Catcher, Loxone Grabber |
 | `nearbyStation` | Wetterstation in der Nähe zur Verbesserung der Wetterdaten | Weather Underground PWS |
 | `airQuality` | Werte und Vorhersagen für Luftqualität und Pollenflug | OpenMeteo |

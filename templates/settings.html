@@ -724,6 +724,17 @@
                                                 </table>
                                             </div>
 
+                                            <div data-role="collapsible" data-collapsed="true" class="service-collapsible" id="section-brightsky" data-content-theme="true" data-collapsed-icon="carat-d" data-expanded-icon="carat-u" data-iconpos="right">
+                                                <h2><img src="/plugins/<TMPL_VAR LBPPLUGINDIR>/images/brightsky.svg" style="height:1.2em;vertical-align:middle;margin-right:8px"><TMPL_VAR SETTINGS.LABEL_BRIGHTSKY_SETTINGS></h2>
+                                                <table class="formtable" border="0" width="100%" cellpadding="10">
+                                                    <tr>
+                                                        <td colspan=4>
+                                                            <font size="-1"><i><TMPL_VAR SETTINGS.HINT_BRIGHTSKY_DESC></i></font>
+                                                        </td>
+                                                    </tr>
+                                                </table>
+                                            </div>
+
                                     <p>
                                         &nbsp;
                                     </p>
@@ -981,7 +992,8 @@
         openweather:    ['#openweatherapikey'],
         wttrin:         ['#wttrinstationid'],
         wetteronline:   ['#wetteronlinestationid'],
-        weatherflow:    ['#weatherflowapikey', '#weatherflowstationid']
+        weatherflow:    ['#weatherflowapikey', '#weatherflowstationid'],
+        brightsky:      []
     };
 
     var uiToggleMap = [

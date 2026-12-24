@@ -97,7 +97,7 @@ sub validate_config {
         } elsif ($key eq 'SERVER.MSNO') {
             die "Invalid Miniserver number\n" unless $value =~ /^\d{1,5}$/;
         } elsif ($key =~ /^SERVER\.WEATHERSERVICE(?:HFC|DFC|OBS)?$/) {
-            die "Invalid weather service\n" unless $value =~ /^(?:visualcrossing|openweather|wttrin|wetteronline|weatherflow)?$/;
+            die "Invalid weather service\n" unless $value =~ /^(?:visualcrossing|openweather|wttrin|wetteronline|weatherflow|brightsky)?$/;
         } elsif ($key =~ /^(?:SERVER|OPENMETEOAIRQUALITY|WEATHERFLOW)\.COORD(LAT|LONG)$/) {
             my $limit = $1 eq 'LAT' ? 90 : 180;
             die "Invalid coordinates: $key\n" unless $value eq ''
