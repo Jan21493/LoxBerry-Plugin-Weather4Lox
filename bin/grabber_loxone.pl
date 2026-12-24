@@ -130,7 +130,7 @@ sub loxVal {
 	my $v = $lox_response{$key};
 	return undef unless defined $v && $v ne "-9999";
 	$v =~ s/^([-\d\.]+).*/$1/g;                                 # strip trailing non-numeric
-	return undef unless Scalar::Util::looks_like_number($v);
+	return undef unless Scalar::Util::looks_like_number($v) && $v != -9999;
 	if (defined $fmt) {
 		# Apply formatting and convert back to number to avoid locale issues with decimal separator
 		my $formatted = sprintf($fmt, $v);
@@ -147,22 +147,12 @@ LOGINF "Observation time is current time $dtCurrent (epoch: $currentEpoch)";
 $cur->{time}{datetime}   = $dtCurrent;                                                          # cur_date     - is always in UNIX epoch time
 $cur->{time}{epoch}      = $currentEpoch;                                                             # cur_date_des - is always in local time of Loxberry
 
-# temperature
-my $tempAir = loxVal("${prefix}_cur_tt", '%.1f');               # cur_tt  - air temperature (°C)
-if (defined $tempAir && $tempAir != -9999) {
-	LOGDEB "Adding/overwriting temperature/air with $tempAir degC.";
-	$cur->{temperature}{air}       = $tempAir;                  # cur_tt  - air temperature (°C)
-}
-my $tempFeelsLike = loxVal("${prefix}_cur_tt_fl", '%.1f');      # cur_tt_fl - feels like (°C)
-if (defined $tempFeelsLike && $tempFeelsLike != -9999) {
-	LOGDEB "Adding/overwriting temperature/feelsLike with $tempFeelsLike degC.";
-	$cur->{temperature}{feelsLike} = $tempFeelsLike;            # cur_tt_fl - feels like (°C)
-}
-my $tempWindChill = loxVal("${prefix}_cur_w_ch", '%.1f');       # cur_w_ch  - wind chill (°C)
-if (defined $tempWindChill && $tempWindChill != -9999) {
-	LOGDEB "Adding/overwriting temperature/windChill with $tempWindChill degC.";
-	$cur->{temperature}{windChill} = $tempWindChill;            # cur_w_ch  - wind chill (°C)
-}
+# cur_tt, cur_tt_fl and cur_w_ch - only values from Loxone replace those of the weather service
+setStationTemperatures($cur,
+	air       => scalar loxVal("${prefix}_cur_tt", '%.1f'),
+	feelsLike => scalar loxVal("${prefix}_cur_tt_fl", '%.1f'),
+	windChill => scalar loxVal("${prefix}_cur_w_ch", '%.1f'),
+);
 
 # wind data
 my $windDir = loxVal("${prefix}_cur_w_dir", '%.0f');

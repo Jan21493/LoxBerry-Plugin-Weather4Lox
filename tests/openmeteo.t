@@ -112,6 +112,8 @@ subtest 'current conditions' => sub {
     like($cur->{sunrise}, qr/^0[6-8]:\d\d$/, 'sunrise as HH:MM');
     like($cur->{sunset},  qr/^1[5-7]:\d\d$/, 'sunset as HH:MM');
     is($cur->{temperature}{air}, $res->{current}{temperature_2m}, 'air temperature');
+    is_deeply([@{ $cur->{temperature} }{qw(windChill heatIndex)}], [undef, undef],
+        'feels-like temperature is not used as wind chill or heat index');
     is($cur->{humidity}, $res->{current}{relative_humidity_2m}, 'humidity');
     is($cur->{visibility}, sprintf('%.2f', $res->{current}{visibility} / 1000) + 0, 'visibility in km');
     is($cur->{isNight}, $res->{current}{is_day} ? undef : 1, 'isNight from is_day');

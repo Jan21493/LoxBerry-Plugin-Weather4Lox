@@ -136,7 +136,7 @@ fixture('observation.json', encode_json({
 }));
 # Visual Crossing, unitGroup=metric: precip in mm, snow in cm
 # (https://www.visualcrossing.com/resources/documentation/weather-api/unit-groups-and-measurement-units/)
-my %snow = (icon => 'snow', cloudcover => 100, temp => -2, precip => 1.2, snow => 1.5, preciptype => ['snow']);
+my %snow = (icon => 'snow', cloudcover => 100, temp => -2, feelslike => -7, precip => 1.2, snow => 1.5, preciptype => ['snow']);
 fixture('timeline.json', encode_json({
     latitude => 46.6, longitude => 13.8, timezone => 'UTC',
     currentConditions => { %snow, datetimeEpoch => $now, sunriseEpoch => $now - 3600, sunsetEpoch => $now + 3600 },
@@ -172,7 +172,10 @@ my $hfc = decode_json(slurp("$dir/hourlyforecast.json"))->{hourlyforecast};
 is($hfc->[0]{wind}{speed}, 18, 'weatherflow: hourly wind of 5 m/s is 18 km/h');
 
 run_grabber('visualcrossing', '--current', '--daily', '--hourly');
-my $cur = decode_json(slurp("$dir/current.json"))->{current}{precipitation};
+my $cur = decode_json(slurp("$dir/current.json"))->{current};
+is_deeply($cur->{temperature}, { air => -2, feelsLike => -7, windChill => undef, heatIndex => undef },
+    'visualcrossing: feels-like temperature is not used as wind chill');
+$cur = $cur->{precipitation};
 my $dfc = decode_json(slurp("$dir/dailyforecast.json"))->{dailyforecast}[0]{precipitation};
 $hfc = decode_json(slurp("$dir/hourlyforecast.json"))->{hourlyforecast}[0]{precipitation};
 is($cur->{snow1hr}, 1.5, 'visualcrossing: current snow in cm');

@@ -289,18 +289,18 @@ sendToLox($toMS, $doLog, $location->{latitude}, "cur", "loc", "lat");
 sendToLox($toMS, $doLog, $location->{longitude}, "cur", "loc", "long");
 sendToLox($toMS, $doLog, $location->{elevation}, "cur", "loc", "el");
 sendToLox($toMS, $doLog, localUnit($cur->{temperature}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt");
-sendToLox($toMS, $doLog, localUnit($cur->{temperature}{feelsLike}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt_fl");
+sendToLox($toMS, $doLog, localUnit(feelsLike($cur), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "tt_fl");
 sendToLox($toMS, $doLog, $cur->{humidity}, "cur", "hu");
 sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($cur->{wind}{direction})} // '-', "cur", "w_dirdes");
 sendToLox($toMS, $doLog, $cur->{wind}{direction}, "cur", "w_dir");
 sendToLox($toMS, $doLog, localUnit($cur->{wind}{speed}, KMH_TO_MPH), "cur", "w_sp");
 sendToLox($toMS, $doLog, localUnit($cur->{wind}{gust}, KMH_TO_MPH), "cur", "w_gu");
-sendToLox($toMS, $doLog, localUnit(windChill($cur->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "w_ch");
+sendToLox($toMS, $doLog, localUnit(windChill($cur), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "w_ch");
 sendToLox($toMS, $doLog, localUnit($cur->{pressure}, HPA_TO_INHG), "cur", "pr");
 sendToLox($toMS, $doLog, localUnit($cur->{dewpoint}, C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "dp");
 sendToLox($toMS, $doLog, localUnit($cur->{visibility}, KMH_TO_MPH), "cur", "vis");
 sendToLox($toMS, $doLog, $cur->{solarRadiation}, "cur", "sr");
-sendToLox($toMS, $doLog, localUnit(heatIndex($cur->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "hi");
+sendToLox($toMS, $doLog, localUnit(heatIndex($cur), C_TO_F_FACTOR, C_TO_F_OFFSET), "cur", "hi");
 sendToLox($toMS, $doLog, $cur->{uvIndex}, "cur", "uvi");
 sendToLox($toMS, $doLog, $cur->{precipitation}{probability}, "cur", "pop");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rainToday} // 0, MM_TO_INCH), "cur", "prec_today");
@@ -463,13 +463,13 @@ foreach my $hfcEntry (@$hfc) {
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays}[$hfc_date->wday - 1] // $hfc_date->strftime('%A'), "hfc${per}", "wday");
     sendToLox($toMS, $doLog, $langData->{theme}{weekdays_short}[$hfc_date->wday - 1] // $hfc_date->strftime('%a'), "hfc${per}", "wday_sh");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{temperature}{air}, C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt");
-    sendToLox($toMS, $doLog, localUnit($hfcEntry->{temperature}{feelsLike}, C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt_fl");
+    sendToLox($toMS, $doLog, localUnit(feelsLike($hfcEntry), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "tt_fl");
     sendToLox($toMS, $doLog, $hfcEntry->{precipitation}{probability}, "hfc${per}", "pop");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{precipitation}{rainHigh} // 0, MM_TO_INCH), "hfc${per}", "prec");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{precipitation}{snowHigh} // 0, CM_TO_INCH), "hfc${per}", "snow");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{wind}{speed}, KMH_TO_MPH), "hfc${per}", "w_sp");
     sendToLox($toMS, $doLog, localUnit($hfcEntry->{wind}{gust}, KMH_TO_MPH), "hfc${per}", "w_gu");
-    sendToLox($toMS, $doLog, localUnit(windChill($hfcEntry->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "w_ch");
+    sendToLox($toMS, $doLog, localUnit(windChill($hfcEntry), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "w_ch");
     sendToLox($toMS, $doLog, $langData->{wind_directions}{getWindDirCardinal($hfcEntry->{wind}{direction})} // '-', "hfc${per}", "w_dirdes");
     sendToLox($toMS, $doLog, $hfcEntry->{wind}{direction}, "hfc${per}", "w_dir");
     sendToLox($toMS, $doLog, $hfcEntry->{humidity}, "hfc${per}", "hu");
@@ -485,7 +485,7 @@ foreach my $hfcEntry (@$hfc) {
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{age}, "hfc${per}", "moon_a");
     sendToLox($toMS, $doLog, $hfcEntry->{moon}{phase}, "hfc${per}", "moon_ph");
     sendToLox($toMS, $doLog, $hfcEntry->{solarRadiation}, "hfc${per}", "sr");
-    sendToLox($toMS, $doLog, localUnit(heatIndex($hfcEntry->{temperature}), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "hi");
+    sendToLox($toMS, $doLog, localUnit(heatIndex($hfcEntry), C_TO_F_FACTOR, C_TO_F_OFFSET), "hfc${per}", "hi");
     sendToLox($toMS, $doLog, $hfcEntry->{cloudCover}, "hfc${per}", "sky");
     sendToLox($toMS, $doLog, $langData->{weather_descriptions}{$hfcEntry->{weatherCode}{weather4lox}} // '-', "hfc${per}", "sky_des");
 
@@ -577,7 +577,7 @@ for my $p (@periods) {
     $toMS = $nxhAllowed->{$p};
 
     my $logmsg = "Aggregating hourly forecasts (sum, min or max - depending on the parameter) for next $p hours (nxh${p})";
-    if (!$toMS) {
+    if ($toMS) {
         LOGINF "$logmsg and sending data to MS (as configured).";
     } else {
         LOGDEB "$logmsg, but not sending data to MS (as configured).";
@@ -954,7 +954,7 @@ if ($emu && $emuStale && ($staleFlags->{cur_primaryStale} || $staleFlags->{hfc_p
     print F $curDate->strftime('%a') . ";\t";                            # Weekday (abbreviated)
     printf F "%02d;\t",$curDate->hour;                                 # Local time (hour)
     printf F "%1.2f;\t", $cur->{temperature}{air};                       # Temperature in Celsius
-    printf F "%1.1f;\t", $cur->{temperature}{feelsLike} // $cur->{temperature}{air} // 0 ;       # Feels like temperature in Celsius
+    printf F "%1.1f;\t", feelsLike($cur) // $cur->{temperature}{air} // 0 ;       # Feels like temperature in Celsius
     printf F "%1d;\t", $cur->{wind}{speed} // 0;                         # Wind speed in km/h
     printf F "%1d;\t", $cur->{wind}{direction} // 0;                     # Wind direction in degrees
     printf F "%1d;\t", $cur->{wind}{gust} // $cur->{wind}{speed} // 0;   # Wind gust in km/h
@@ -1007,7 +1007,7 @@ if ($emu && $emuStale && ($staleFlags->{cur_primaryStale} || $staleFlags->{hfc_p
         print F $hfc_date->strftime('%a') . ";\t";                                 # Weekday abbreviation
         printf F "%02d;\t",$hfc_date->hour;
         printf F "%1.2f;\t", $hfcEntry->{temperature}{air} // 0;                   # Temperature in Celsius
-        printf F "%1.2f;\t", $hfcEntry->{temperature}{feelsLike} // $hfcEntry->{temperature}{air} // 0;   # Feels like temperature in Celsius
+        printf F "%1.2f;\t", feelsLike($hfcEntry) // $hfcEntry->{temperature}{air} // 0;   # Feels like temperature in Celsius
         printf F "%1d;\t", $hfcEntry->{wind}{speed} // 0;                          # Wind speed in km/h
         printf F "%1d;\t", $hfcEntry->{wind}{direction} // 0;                      # Wind direction in degrees
         printf F "%1d;\t", $hfcEntry->{wind}{gust} // $hfcEntry->{wind}{speed} // 0; # Wind gust in km/h
@@ -1162,26 +1162,6 @@ sub sendUDP {
     return();
 }
 
-
-# Wind chill and heat index in degrees Celsius. Some services never deliver them, others only if it feels colder
-# (wind chill) or warmer (heat index) than the air temperature. In these cases use the feels-like temperature on the
-# matching side of the air temperature, otherwise the air temperature itself.
-# Parameter:
-#   temperature: hash with air, feelsLike, windChill and heatIndex
-# Returns undef if none of the values is available.
-sub windChill {
-    my ($temperature) = @_;
-    return $temperature->{windChill} if defined $temperature->{windChill};
-    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
-    return $values[0];
-}
-
-sub heatIndex {
-    my ($temperature) = @_;
-    return $temperature->{heatIndex} if defined $temperature->{heatIndex};
-    my @values = sort { $a <=> $b } grep { defined } $temperature->{air}, $temperature->{feelsLike};
-    return $values[-1];
-}
 
 # Convert a metric value to the configured units. A missing value (undef) stays missing.
 sub localUnit {

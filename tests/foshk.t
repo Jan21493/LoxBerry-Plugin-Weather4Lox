@@ -138,7 +138,7 @@ for my $format (
             precipRate => 0, precipTotal => 2.5);
         $is_kept->($envelope, {
             temperature => { air => 1.2, windChill => -2.5,
-                $isNative ? (feelsLike => -3.1, heatIndex => 0.8) : (feelsLike => 13, heatIndex => 16) },
+                $isNative ? (feelsLike => -3.1, heatIndex => 0.8) : (feelsLike => 13, heatIndex => undef) },
             wind => { direction => 0, cardinal => 'N', speed => 0, gust => 3.6 },
             humidity => 81, pressure => 1002, dewpoint => -1.7, solarRadiation => 0, uvIndex => 0,
             precipitation => { rainToday => 2.5, rain1hr => 0, probability => 30 },
@@ -153,7 +153,15 @@ for my $format (
 
     subtest "$script: no wind sensor" => sub {
         $is_kept->($grab->(temp => 3, humidity => 81),
-            { temperature => { %{ $service{temperature} }, air => 3 }, humidity => 81 }, 'wind stays');
+            { temperature => { air => 3, feelsLike => 13, windChill => undef, heatIndex => undef }, humidity => 81 },
+            'wind stays, wind chill and heat index of another air temperature are removed');
+    };
+
+    subtest "$script: calm and mild" => sub {
+        $is_kept->($grab->(temp => 12, feelsLike => 12, windChill => 12, heatIndex => 12), {
+            temperature => { air => 12, windChill => 12, $isNative ? (feelsLike => 12, heatIndex => 12)
+                : (feelsLike => 13, heatIndex => undef) },
+        }, 'values of the station are used, even if they are the same as the air temperature');
     };
 
     subtest "$script: no temperature sensor" => sub {

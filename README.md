@@ -101,6 +101,19 @@ dry weather, so they are sent as 0. The aggregated `nxhN` values are only sent i
 at least one hour delivers them. Run `prove tests/missing_values.t` to check this
 without LoxBerry.
 
+Most services do not deliver wind chill (`w_ch`) and heat index (`hi`), so
+`datatoloxone.pl` calculates them the same way for all services:
+
+| Value | Formula | Used for | Otherwise |
+|---|---|---|---|
+| Wind chill | JAG/TI (2001) | below 10 °C and wind above 4.8 km/h | air temperature |
+| Heat index | Rothfusz | from 26.7 °C and 40 % humidity on | air temperature |
+
+Values of a weather station are used as delivered. There is no common formula for
+the feels-like temperature (`tt_fl`), so the value of the service is used. If it is
+missing, it is the wind chill below 10 °C and the heat index above. Run
+`prove tests/windchill_heatindex.t` to check this without LoxBerry.
+
 Classic theme previews in `show.cgi` also retain the selected iconset directory;
 run `prove tests/show_template_vars.t` to check preview variable substitution.
 Run `prove -v tests/datatoloxone_output.t`

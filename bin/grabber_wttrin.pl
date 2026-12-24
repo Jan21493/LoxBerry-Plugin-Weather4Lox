@@ -276,7 +276,7 @@ if ( $current ) {
     my %temperature;
     $temperature{air}       = defined $cur->{temp_C}     ? sprintf("%.1f", $cur->{temp_C}) + 0     : undef;
     $temperature{feelsLike} = defined $cur->{FeelsLikeC} ? sprintf("%.1f", $cur->{FeelsLikeC}) + 0 : undef;
-    $temperature{windChill} = defined $cur->{FeelsLikeC} ? sprintf("%.1f", $cur->{FeelsLikeC}) + 0 : undef;
+    $temperature{windChill} = undef;  # not available from wttr.in current
     $temperature{heatIndex} = undef;  # not available from wttr.in current
 
     # wind
