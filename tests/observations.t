@@ -11,7 +11,7 @@ use FindBin;
 use POSIX qw(mktime strftime);
 use lib "$FindBin::Bin/../bin/lib";
 use Weather4Lox::Observations qw(@LXH_PERIODS @LXD_PERIODS KEEP_DAYS add_sample running_hour open_db store_hours
-    load_hours missing_hours history_url model_hours hourly_observations daily_observations summary);
+    load_hours missing_hours backfill_due history_url model_hours hourly_observations daily_observations summary);
 
 $ENV{TZ} = 'Europe/Berlin';
 POSIX::tzset();
@@ -157,10 +157,55 @@ subtest 'rain of an outage is not counted twice' => sub {
 };
 
 subtest 'rain without a counter' => sub {
-    my ($rows) = feed([[$start, rain(undef, 2)], [$start + 1800, rain(undef, 1)], [$start + 3600, rain(undef, 0)]], undef, $before);
-    is($rows->[0]{rain}, 1.5, 'mean of the hourly rate');
+    # The amount of the last 60 minutes is sent every 15 minutes. It must not be added up, and it
+    # must not be counted twice when the next hour begins.
+    my @samples = map { [$start + 900 * $_, rain(undef, $_ < 4 ? 0 : $_ < 8 ? 2 : 0)] } 0 .. 12;
+    my ($rows) = feed(\@samples, undef, $before);
+    is_deeply([map { $_->{rain} } @$rows], [0, 2, 0], 'amount of the last 60 minutes');
+
+    ($rows) = feed([[$start, rain(undef, 1)], [$start + 3600, rain(undef, 1.2)], [$start + 7200, rain(undef, 0.4)],
+        [$start + 10800, rain(undef, 0)]], undef, $before);
+    is_deeply([map { $_->{rain} } @$rows], [0, 1.2, 0.4], 'one sample per hour');
+
+    # A rate of 6 mm/h for 10 minutes is 1 mm, no matter how often it is queried
+    my $rate = sub { return { precipitation => { rainRate => $_[0] } } };
+    for my $step (60, 300) {
+        ($rows) = feed([map { [$start + $_ * $step, $rate->($_ * $step > 600 && $_ * $step <= 1200 ? 6 : 0)] }
+            0 .. 3600 / $step], undef, $before);
+        is($rows->[0]{rain}, 1, "rate every $step s");
+    }
+    ($rows) = feed([[$start, $rate->(6)], [$start + 4 * 3600, $rate->(6)], [$start + 5 * 3600, $rate->(0)]], undef, $before);
+    is_deeply([map { $_->{rain} } @$rows], [0, 0], 'a rate says nothing about the time of an outage');
+
     ($rows) = feed([[$start, rain(undef, -9999)], [$start + 3600, rain(undef, 0)]], undef, $before);
     is($rows->[0]{rain}, undef, '-9999 is no value');
+};
+
+subtest 'a rate does not replace the daily amount' => sub {
+    my $both = sub { return { precipitation => { rainToday => $_[0], rainRate => $_[1], rain1hr => $_[2] } } };
+    my ($rows) = feed([[$start, $both->(3, 0, 5)], [$start + 1800, $both->(3.4, 30, 5)], [$start + 3600, $both->(3.4, 0, 5)]],
+        undef, $before);
+    is($rows->[0]{rain}, 0.4, 'the counter of the station counts');
+};
+
+subtest 'WetterOnline: rain of today is a forecast' => sub {
+    my ($rows) = feed([
+        [$start, rain(8, 0), wetteronline => 'primary'], [$start + 1800, rain(12, 0.5), wetteronline => 'primary'],
+        [$start + 3600, rain(12, 0), wetteronline => 'primary'],
+    ], undef, $before);
+    is($rows->[0]{rain}, 0.25, 'a new forecast for the day is no rain');
+};
+
+subtest 'when are missing hours filled?' => sub {
+    my $now = $start + 1800;
+    my $old = $start - 10 * 3600;
+    is(backfill_due({}, $now), 0, 'nothing is missing');
+    is(backfill_due({}, $now, $old), 1, 'first time');
+    is(backfill_due({ time => $now - 60, ok => 1 }, $now, $old), 0, 'the weather model does not have this hour');
+    is(backfill_due({ time => $now - 6 * 3600, ok => 1 }, $now, $old), 1, '... ask again after 6 hours');
+    is(backfill_due({ time => $start - 1200, ok => 1 }, $now, $start - 3600, $old), 1, 'a new gap is filled immediately');
+    is(backfill_due({ time => $now - 60, ok => 0 }, $now, $start - 3600), 0, 'no answer: not every minute');
+    is(backfill_due({ time => $now - 1800, ok => 0 }, $now, $start - 3600), 1, '... but after 30 minutes');
 };
 
 subtest 'rain with own station and weather service' => sub {
@@ -273,8 +318,8 @@ subtest 'daylight saving time' => sub {
 
 subtest 'missing hours' => sub {
     my $now = at(2026, 7, 31, 12, 30);
-    is(missing_hours([], $now), KEEP_DAYS * 24 + 12, 'empty database');
-    is(missing_hours([hours($now - 1800 - 40 * 86400, $now - 1800)], $now), 0,
+    is(scalar(my @all = missing_hours([], $now)), KEEP_DAYS * 24 + 12, 'empty database');
+    is(scalar(my @none = missing_hours([hours($now - 1800 - 40 * 86400, $now - 1800)], $now)), 0,
         'nothing is missing, the running hour does not count');
 };
 
@@ -296,7 +341,7 @@ SKIP: {
         is_deeply([map { "$_->{model}:$_->{rain}" } @$rows], ['0:2', '1:4'],
             'measurement replaces the model but not the other way round, old rows are deleted');
         is("$rows->[0]{code} $rows->[0]{rain_source}", 'overcast_rain_1 foshk', 'texts');
-        is(missing_hours($rows, $now), KEEP_DAYS * 24 + 10, 'both hours are known');
+        is(scalar(my @left = missing_hours($rows, $now)), KEEP_DAYS * 24 + 10, 'both hours are known');
 
         open(my $fh, '>', "$file.2") or die $!;
         print {$fh} 'x' x 5000;

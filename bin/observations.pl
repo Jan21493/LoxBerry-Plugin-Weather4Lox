@@ -37,7 +37,7 @@ use Time::Piece;
 use Config::Simple;
 use Fcntl qw(:flock);
 use lib "$lbpbindir/lib";
-use Weather4Lox::Observations qw(add_sample running_hour open_db store_hours load_hours missing_hours
+use Weather4Lox::Observations qw(add_sample running_hour open_db store_hours load_hours missing_hours backfill_due
     history_url model_hours hourly_observations daily_observations);
 use Weather4Lox::OpenMeteo qw(wmo_to_w4l);
 
@@ -57,8 +57,6 @@ my $backfill = ($pcfg->param("SERVER.CRON_OBS") // '') ne '0';
 
 my $label = "Observations";
 my $hourlyMax = 72;                       # hours in hourlyobservations.json
-my $backfillInterval = 6 * 3600;          # do not ask again earlier if hours are still missing
-my $retryInterval = 1800;                 # ... or if there was no answer
 
 # Commandline options
 my $verbose = '';
@@ -129,8 +127,10 @@ if ($finished) {
 # Fill hours without a measurement with values of a weather model
 ##########################################################################
 
-my $missing = missing_hours($finished ? [@$rows, $finished] : $rows, $now);
-if ($missing && ($fillNow || ($backfill && $now - ($state->{backfill} // 0) >= $backfillInterval))) {
+my @missing = missing_hours($finished ? [@$rows, $finished] : $rows, $now);
+my $missing = @missing;
+my $asked   = ref $state->{backfill} eq 'HASH' ? $state->{backfill} : {};
+if ($missing && ($fillNow || ($backfill && backfill_due($asked, $now, @missing)))) {
     my $location = $envelope->{location} // {};
     my ($latitude, $longitude) = @$location{qw(latitude longitude)};
     ($latitude, $longitude) = map { scalar $pcfg->param("SERVER.$_") } qw(COORDLAT COORDLONG)
@@ -139,7 +139,7 @@ if ($missing && ($fillNow || ($backfill && $now - ($state->{backfill} // 0) >= $
         LOGWARN "$missing hours are missing, but there are no coordinates to get them from Open-Meteo.";
     } else {
         # Saved first: if something fails here, the next run must not ask again
-        $state->{backfill} = $now;
+        $state->{backfill} = { time => $now, ok => 0 };
         writeJsonFile($lbplogdir, $stateName, $state);
         my $response = apiCall(
             url      => history_url($latitude, $longitude),
@@ -150,9 +150,8 @@ if ($missing && ($fillNow || ($backfill && $now - ($state->{backfill} // 0) >= $
         my @model = model_hours($response, $now, sub { (wmo_to_w4l(@_))[1] });
         if (@model) {
             store_hours($db, $now, @model);
+            $state->{backfill}{ok} = 1;
             LOGOK "Added values of the weather model for hours without a measurement.";
-        } else {
-            $state->{backfill} = $now - $backfillInterval + $retryInterval;
         }
     }
 }

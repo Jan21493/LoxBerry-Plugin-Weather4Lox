@@ -20,13 +20,15 @@ use Weather4Lox::Staleness qw(parse_generated_at);
 
 our @EXPORT_OK = qw(
     @LXH_PERIODS @LXD_PERIODS KEEP_DAYS
-    add_sample running_hour open_db store_hours load_hours missing_hours
+    add_sample running_hour open_db store_hours load_hours missing_hours backfill_due
     history_url model_hours hourly_observations daily_observations summary
 );
 
 use constant HOUR      => 3600;
 use constant KEEP_DAYS => 31;            # days with complete hours in the database
 use constant MAX_GAP   => 2 * HOUR;      # longer gaps between two samples are an outage
+use constant ASK_AGAIN => 6 * HOUR;      # for hours that the weather model did not deliver
+use constant RETRY     => 1800;          # if the weather model did not answer
 use constant MAX_AGE   => 3 * HOUR;      # older values are no measurement of now, e.g. the dummy files
 
 our @LXH_PERIODS = (1, 4, 8, 12, 16, 24, 32, 40, 48);     # last hours, like nxh
@@ -99,8 +101,12 @@ sub _add {
 # Precipitation
 #
 # "rainToday" is a counter that starts at 0 every day. Its increase is the exact amount, no matter
-# how often a service is queried. "rain1hr" is a rate or the amount of the last hour, depending on
-# the service, and only used if there is no counter.
+# how often a service is queried. If there is no counter, the amount is calculated from "rain1hr"
+# (amount of the last 60 minutes) or "rainRate" (mm/h, extrapolated from the current rain). Both apply
+# to the time since the last sample: 6 mm/h for 10 minutes are 1 mm.
+
+# "rainToday" of these sources is the forecast for the whole day and no counter
+my %FORECAST = (wetteronline => 1);
 
 # Who provides the precipitation? An own station first, then a station nearby, then the service.
 # The Loxone grabber has no precipitation. Returns (rank, key), the lowest rank is preferred.
@@ -151,15 +157,22 @@ sub _add_precipitation {
 
     for my $type (qw(rain snow)) {
         my $today = _number(_path($current, 'precipitation', "${type}Today"));
-        my $rate  = _number(_path($current, 'precipitation', "${type}1hr"));
-        $rate = undef if defined $rate && $rate < 0;
-        _add($hour->{"${type}_rate"} //= {}, $rate) if defined $rate;
-        next if !defined $today || $today < 0;
+        my $last_hour = _number(_path($current, 'precipitation', "${type}1hr"));
+        my $rate      = _number(_path($current, 'precipitation', "${type}Rate"));
+        $_ = undef for grep { defined && $_ < 0 } $last_hour, $rate;
+        if (defined($last_hour // $rate)) {
+            my $time = defined $last->{epoch} ? ($now - $last->{epoch}) / HOUR : 0;
+            $time = 1 if $time > 1;
+            # Nobody knows how long it has rained like this during an outage
+            $time = 0 if !defined $last_hour && $now - ($last->{epoch} // $now) > MAX_GAP;
+            $hour->{"${type}_rated"} = ($hour->{"${type}_rated"} // 0) + ($last_hour // $rate) * $time;
+        }
+        next if !defined $today || $today < 0 || $FORECAST{$source};
         my $before   = $last->{$type};
         my $increase = _increase($last, $type, $today, $now);
         # Open-Meteo adds an hour to "today" when it is over, so the hour before midnight is never
         # part of it. Shortly after midnight it is the last full hour.
-        $increase += $rate if $first_of_day && $source eq 'openmeteo' && defined $rate;
+        $increase += $last_hour if $first_of_day && $source eq 'openmeteo' && defined $last_hour;
         # After an outage the counter contains the rain of the hours without a sample as well
         if (!defined $hour->{$type} && defined $before) {
             my $midnight = _day_start($now);
@@ -184,8 +197,7 @@ sub _precipitation {
             my $since = $entry->{"${type}_since"};
             return ($entry->{$type}, defined $since && $since < $state->{hour} ? $since : undef);
         }
-        my $rate = $entry->{"${type}_rate"} // next;
-        return ($rate->{sum} / $rate->{n}, undef);
+        return ($entry->{"${type}_rated"}, undef) if defined $entry->{"${type}_rated"};
     }
     return (undef, undef);
 }
@@ -334,17 +346,31 @@ sub load_hours {
 # Values of the weather model for hours without a measurement: before the plugin was installed,
 # or while the LoxBerry was switched off
 
-# Number of missing hours in the last KEEP_DAYS days, without the running hour
+# Missing hours of the last KEEP_DAYS days, newest first, without the running hour
 sub missing_hours {
     my ($rows, $now) = @_;
     my $current = $now - $now % HOUR;
     my $oldest  = _day_start($now) - KEEP_DAYS * 86400;
     my %known   = map { $_->{hour} => 1 } @$rows;
-    my $missing = 0;
+    my @missing;
     for (my $hour = $current - HOUR; $hour >= $oldest; $hour -= HOUR) {
-        $missing++ unless $known{$hour};
+        push @missing, $hour unless $known{$hour};
     }
-    return $missing;
+    return @missing;
+}
+
+# Is it time to get the missing hours? A new gap is filled immediately.
+# Parameter:
+#   asked:   last query, {time => epoch, ok => 1 if there was an answer}, empty if there was none
+#   now:     current epoch
+#   missing: result of missing_hours()
+sub backfill_due {
+    my ($asked, $now, @missing) = @_;
+    return 0 unless @missing;
+    my $age = $now - ($asked->{time} // 0);
+    return $age >= RETRY ? 1 : 0 unless $asked->{ok};
+    return 1 if $missing[0] + HOUR > $asked->{time};
+    return $age >= ASK_AGAIN ? 1 : 0;
 }
 
 sub history_url {

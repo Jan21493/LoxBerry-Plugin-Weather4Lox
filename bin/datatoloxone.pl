@@ -308,6 +308,7 @@ sendToLox($toMS, $doLog, $cur->{uvIndex}, "cur", "uvi");
 sendToLox($toMS, $doLog, $cur->{precipitation}{probability}, "cur", "pop");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rainToday} // 0, MM_TO_INCH), "cur", "prec_today");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rain1hr} // 0, MM_TO_INCH), "cur", "prec_1hr");
+sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{rainRate}, MM_TO_INCH), "cur", "prec_rate");
 sendToLox($toMS, $doLog, localUnit($cur->{precipitation}{snowToday} // 0, CM_TO_INCH), "cur", "snow");
 sendToLox($toMS, $doLog, $cur->{weatherCode}{weather4lox}, "cur", "we_icon");
 sendToLox($toMS, $doLog, w4l_to_oldW4lCode($cur->{weatherCode}{weather4lox}), "cur", "we_code");

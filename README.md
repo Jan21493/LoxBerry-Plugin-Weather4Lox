@@ -54,12 +54,13 @@ rollback and the CGI endpoint against an isolated LoxBerry test environment.
 The current values can be recorded, no matter which weather service or station
 delivers them. The running hour is kept on the RAM disk and stored in a SQLite
 database once per hour. Rain is calculated from the daily amount, so it does not
-depend on the interval.
+depend on the interval. A rate (`cur_prec_rate`, mm/h) is never used as an amount.
 
 - Server Settings: switch the recording on (`USEWEATHEROBS`) and choose what
   happens with hours without a recording, e.g. before the first start. They can be
   filled with values of the weather model of Open-Meteo (`CRON_OBS=24`), which needs
-  the coordinates, or stay empty (`CRON_OBS=0`). Recorded hours are never overwritten.
+  the coordinates, or stay empty (`CRON_OBS=0`). A new gap is filled with the next
+  retrieval. Recorded hours are never overwritten.
 - Send to Miniserver: `lxhN` are the last N hours, e.g. `lxh24_prec`, and `lxdN` the
   last N complete days, e.g. `lxd3_prec` (`SENDLXH`, `SENDLXD`)
 
