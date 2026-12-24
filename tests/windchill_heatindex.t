@@ -37,8 +37,8 @@ sub contents {
 fixture("$dir/sdk/LoxBerry/System.pm", <<'PERL');
 package LoxBerry::System;
 use Exporter 'import';
-our @EXPORT = qw($lbhomedir $lbpconfigdir $lbphtmldir $lbplogdir $lbpbindir $lbpplugindir $lbptemplatedir lblanguage);
-our $lbhomedir = our $lbpconfigdir = our $lbplogdir = $ENV{W4L_TEST_HOME};
+our @EXPORT = qw($lbhomedir $lbpconfigdir $lbphtmldir $lbplogdir $lbpdatadir $lbpbindir $lbpplugindir $lbptemplatedir lblanguage);
+our $lbhomedir = our $lbpconfigdir = our $lbplogdir = our $lbpdatadir = $ENV{W4L_TEST_HOME};
 our $lbpbindir = "$lbhomedir/bin";
 our $lbpplugindir = 'weather4lox';
 our $lbphtmldir = "$lbhomedir/webfrontend/html/plugins/weather4lox";

@@ -29,6 +29,7 @@ use IO::Socket; # For sending UDP packages
 use Time::Piece;
 use Net::MQTT::Simple;
 use lib "$lbpbindir/lib";
+use Weather4Lox::MqttTopics qw(update_topics);
 use Weather4Lox::Staleness qw(role_intervals check_staleness stale_flags read_state write_state);
 #use Data::Dumper;
 use Config::Simple;
@@ -85,6 +86,7 @@ if ($mqttStructured) {
 }
 our $sendMQTT         = 0;
 our $mqtt;
+our %mqttPublished;                            # all topics that were sent in this run
 our $data;
 
 # Hash that tracks every template variable set via sendToLox().
@@ -600,6 +602,9 @@ if ($sendUDP) {
     sendUDP();
     LOGOK "Data sent to Loxone via UDP finished.";
 }
+
+# remove the values from the MQTT broker that are no longer sent after a change of the settings
+cleanupMQTT();
 
 # Close HTML database
 print {$weatherDataHandle} "</body>\n</html>"
@@ -1204,12 +1209,46 @@ sub sendMQTT {
             }
             # Send the topic and value to the MQTT broker as a retained message
             $mqtt->retain($topic . "/" . $mtopic, encode_utf8($value));
+            $mqttPublished{$topic . "/" . $mtopic} = 1;
         };
         if ($@) {
             my $error = $@ || 'Unknown failure';
             LOGERR "An error occurred - $error";
         };
     };
+}
+
+##########################################################################
+# Delete topics from the MQTT broker that are no longer used, because the top-level topic, the structure of the topics
+# or the selected periods were changed in the settings (see Weather4Lox::MqttTopics)
+
+sub cleanupMQTT {
+    return() if !$sendMQTT;
+
+    # Outside of the log directory, because the values in the broker survive a restart as well
+    my $topicsFile = "$lbpdatadir/mqtt_topics.json";
+    my ($obsolete, $state, $changed) = update_topics(read_state($topicsFile), $topic, $mqttsep, [keys %mqttPublished], {
+        dfc => { map { ($_ - 1 => 1) } keys %$dfcAllowed },     # setting starts with 1 for today (dfc0)
+        hfc => $hfcAllowed,
+        nxh => $nxhAllowed,
+    });
+    return() if !$changed;
+
+    eval {
+        for my $name (@$obsolete) {
+            LOGDEB "Deleting unused topic from MQTT broker: $name";
+            $mqtt->retain($name, '');
+        }
+        # Without a connection the messages are lost. Keep the old list to try it again next time.
+        die "no connection to the MQTT broker\n" if !$mqtt->tick(0);
+    };
+    if ($@) {
+        LOGWARN "Cannot delete unused topics from the MQTT broker: $@";
+        return();
+    }
+    LOGOK "Deleted " . scalar(@$obsolete) . " unused topic(s) from the MQTT broker." if @$obsolete;
+    write_state($topicsFile, $state) or LOGWARN "Cannot write $topicsFile: $!";
+    return();
 }
 
 sub mqttconnect
@@ -1253,6 +1292,7 @@ sub mqttconnect
     # Update Plugin Status
     LOGINF "Publishing " . $topic . "/plugin/lastupdate_epoche" . " " . time();
     $mqtt->retain($topic . "/plugin/lastupdate_epoche", time());
+    $mqttPublished{$topic . "/plugin/lastupdate_epoche"} = 1;
 
     # Read the answer of the broker. If it is still unread when this script ends, the system resets
     # the connection and the values that were sent last can get lost.
