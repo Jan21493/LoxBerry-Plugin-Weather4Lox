@@ -52,7 +52,8 @@ my $version = LoxBerry::System::pluginversion();
 my $pcfg             = new Config::Simple("$lbpconfigdir/weather4lox.cfg");
 my $city             = $pcfg->param("WETTERONLINE.STATIONID");
 my $maskKeys     = $pcfg->param("SERVER.MASKKEYS");
-my $lang         = langToLocale( $pcfg->param("SERVER.LANG") );
+my $lang         = $pcfg->param("SERVER.LANG") || 'en';   # language of the descriptions, e.g. "de" for lang-de.json
+my $locale       = langToLocale($lang);                    # language for the API, e.g. "de-DE"
 
 # names for JSON 
 my $grabberFile     = basename(__FILE__);
@@ -187,7 +188,7 @@ if ($gid) {
 # Get weather data from wetteronline.de (API request) for current conditions
 my $resCurrent = apiCall(
     url => "$urlCurrentRaw$apiKeyCurrent&grid_longitude=$long&grid_latitude=$lat&location_id=$gid&astro_longitude=$long" .
-        "&astro_latitude=$lat&latitude=$lat&longitude=$long&timezone=$timezone&language=$lang&timeformat=HH:mm&windunit=kmh" .
+        "&astro_latitude=$lat&latitude=$lat&longitude=$long&timezone=$timezone&language=$locale&timeformat=HH:mm&windunit=kmh" .
         "&system_of_measurement=metric&altitude=$altitude",
     # maskkeys => $maskKeys,    # no masking needed here as there are no secret API keys
     # keyparam => 'appid',
@@ -531,6 +532,20 @@ sub wetteronlineToLox {
     }
 }
 
+# Wetteronline does not provide language-specific descriptions, so we use our own mapping for German from the table above and
+# language-specific descriptions based on Weather4Lox codes for other languages with fallback to English and 'No description' as last resort
+sub localDescription {
+    my ($w4lCode, $descGerman, $isNight) = @_;
+
+    return $descGerman if $lang eq 'de';
+
+    # Clear/Sunny is the only condition that varies based on day/night, so we handle it separately
+    if ($w4lCode eq "clear") {
+        return $langData->{weather_descriptions}{$isNight ? 'clear_night' : 'clear_day'} // ($isNight ? 'Clear' : 'Sunny');
+    }
+    return $langData->{weather_descriptions}{$w4lCode} // 'No description';
+}
+
 my %nightSymbol = map { $_ => 1 } qw(mo mb mw md nm);  # Define night symbols for quick lookup
 
 sub isNighttime {
@@ -700,20 +715,7 @@ if ( $current ) {
         $symbol,
     );
 
-    # Wetteronline does not provide language-specific descriptions, so we use our own mapping for German from the table above and
-    # language-specific descriptions based on Weather4Lox codes for other languages with fallback to English and 'No description' as last resort
-    if ($lang eq 'de') {
-        $weatherCode{description} = $desc;
-    } else {
-        # Clear/Sunny is the only condition that varies based on day/night, so we handle it separately
-        if ($w4lCode eq "clear") {
-            my $descKey = 'clear_' . ($isNight ? 'night' : 'day');
-            my $descEnglish = ($isNight ? 'Clear' : 'Sunny');
-            $weatherCode{description} = $langData->{weather_descriptions}{$descKey} // $descEnglish;              # cur_we_des
-        } else  {
-            $weatherCode{description} = $langData->{weather_descriptions}{$w4lCode} // 'No description';          # cur_we_des
-        }
-    }
+    $weatherCode{description} = localDescription($w4lCode, $desc, $isNight);                                                   # cur_we_des
 
     $currentData{weatherCode} = \%weatherCode;
 
@@ -798,16 +800,7 @@ if ( $daily ) {
             ($loxoneCode, $w4lCode, $description) = wetteronlineToLox($symbol);
         }
 
-        # Wetteronline does not provide language-specific descriptions, so we use our own mapping for German from the table above and
-        # language-specific descriptions based on Weather4Lox codes for other languages with fallback to English and 'No description' as last resort
-        if ($lang ne 'de') {
-            # Clear/Sunny is the only condition that varies based on day/night, so we handle it separately to get the description for 'day'
-            if ($w4lCode eq "clear") {
-                $description = $langData->{weather_descriptions}{'clear_day'} // 'Sunny';
-            } else  {
-                $description = $langData->{weather_descriptions}{$w4lCode} // 'No description';
-            }
-        }
+        $description = localDescription($w4lCode, $description, undef);    # always for the day
 
         # astro data - get moon infos for specific time of data set (translated to epoch time)
         my ( $moonphase, $moonillum, $moonage, $moondist, $moonang, $sundist, $sunang ) = Astro::MoonPhase::phase($dayEpoch);
@@ -1035,18 +1028,7 @@ if ( $hourly ) {
             }
         }
 
-        # Wetteronline does not provide language-specific descriptions, so we use our own mapping for German from the table above and
-        # language-specific descriptions based on Weather4Lox codes for other languages with fallback to English and 'No description' as last resort
-        if ($lang ne 'de') {
-            # Clear/Sunny is the only condition that varies based on day/night, so we handle it separately
-            if ($w4lCode eq "clear") {
-                my $descKey = 'clear_' . ($isNighttime ? 'night' : 'day');
-                my $descEnglish = ($isNighttime ? 'Clear' : 'Sunny');
-                $description = $langData->{weather_descriptions}{$descKey} // $descEnglish;
-            } else  {
-                $description = $langData->{weather_descriptions}{$w4lCode} // 'No description';
-            }
-        }
+        $description = localDescription($w4lCode, $description, $isNighttime);
 
         push @hourlyData, {
             hour           => $hour,                                             # hfc<X>_per, counter of day
@@ -1261,8 +1243,6 @@ if ( $hourly ) {
 			$stepEp = $e;
 		}
 
-        # calculate epoch time from last entry + 1h
-		$epochTime = $hourEpoch;
         my $dtHour = _epochToIso($hourEpoch, $timezone);          # ISO 8601 date string in local time, e.g. 2026-03-13T02:00:00+01:00
 
         if ($interpolatedCount < 10) {
@@ -1299,6 +1279,8 @@ if ( $hourly ) {
                 }
             }
         }
+
+        $description = localDescription($w4lCode, $description, $isNighttime);
 
         push @hourlyData, {
 
@@ -1352,6 +1334,7 @@ if ( $hourly ) {
             isNight          => $isNighttime,                                           # get nighttime information from sunrise / sunset
         };
         $hourEpoch += 3600;
+        $epochTime = $hourEpoch;
         $hour++;
     }
     LOGDEB "Adding additional hourly forecasts without detailed logging ... " . $interpolatedCount ." hourly forecasts were added by interpolating data from daily parts (6 hour intervals) for a total of " . ($hour - 1) . " hours.";
