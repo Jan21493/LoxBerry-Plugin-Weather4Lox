@@ -312,7 +312,7 @@ if ( $current ) {
         temperature    => \%temperature,
         humidity       => getFormatted('%.0f', $cur, 'rh'),
         wind           => \%wind,
-        pressure       => getFormatted('%.0f', $cur, 'station_pressure'),
+        pressure       => getFormatted('%.0f', $cur, 'sea_level_pressure'),   # station_pressure is not reduced to sea level
         dewpoint       => getFormatted('%.1f', $cc, 'dew_point'),
         visibility     => undef,  # not available from WeatherFlow API
         solarRadiation => getFormatted('%.1f', $cur, 'solar_radiation'),
@@ -500,7 +500,7 @@ if ( $hourly ) {
         $wind{direction} = defined $wdeg ? $wdeg + 0 : undef;
         $wind{cardinal}  = getWindDirCardinal($wdeg);
         $wind{speed}     = defined $resHour->{wind_avg} ? sprintf("%.1f", $resHour->{wind_avg}) + 0 : undef;
-        $wind{gust}      = undef;  # not available from WeatherFlow hourly
+        $wind{gust}      = getFormatted('%.1f', $resHour, 'wind_gust');
 
         # precipitation
         my %precipitation;
@@ -534,7 +534,7 @@ if ( $hourly ) {
             temperature    => \%temperature,
             humidity       => defined $resHour->{relative_humidity} ? $resHour->{relative_humidity} + 0 : undef,
             wind           => \%wind,
-            pressure       => defined $resHour->{station_pressure} ? sprintf("%.0f", $resHour->{station_pressure}) + 0 : undef,
+            pressure       => getFormatted('%.0f', $resHour, 'sea_level_pressure'),
             dewpoint       => undef,       # not available from WeatherFlow hourly
             visibility     => undef,       # not available from WeatherFlow hourly
             solarRadiation => undef,       # not available from WeatherFlow hourly
