@@ -1261,8 +1261,6 @@ if ( $hourly ) {
 			$stepEp = $e;
 		}
 
-        # calculate epoch time from last entry + 1h
-		$epochTime = $hourEpoch;
         my $dtHour = _epochToIso($hourEpoch, $timezone);          # ISO 8601 date string in local time, e.g. 2026-03-13T02:00:00+01:00
 
         if ($interpolatedCount < 10) {
@@ -1352,6 +1350,7 @@ if ( $hourly ) {
             isNight          => $isNighttime,                                           # get nighttime information from sunrise / sunset
         };
         $hourEpoch += 3600;
+        $epochTime = $hourEpoch;
         $hour++;
     }
     LOGDEB "Adding additional hourly forecasts without detailed logging ... " . $interpolatedCount ." hourly forecasts were added by interpolating data from daily parts (6 hour intervals) for a total of " . ($hour - 1) . " hours.";
