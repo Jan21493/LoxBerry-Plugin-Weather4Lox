@@ -2,6 +2,7 @@
 
 # WetterOnline delivers about 32 hourly values, the hours after that are calculated from the parts of the day (05, 11, 17 and
 # 23 o'clock). Weather symbol and wind direction are not interpolated, they change with the first hour of the next part.
+# Also checks the language of the descriptions.
 # Runs grabber_wetteronline.pl with stubbed LoxBerry modules and API answers. No network access.
 
 use strict;
@@ -17,7 +18,10 @@ my $root = "$FindBin::Bin/..";
 my $dir = tempdir(CLEANUP => 1);
 make_path(map { "$dir/$_" } qw(sdk/LoxBerry sdk/LWP sdk/Astro bin webfrontend/html/plugins/weather4lox));
 symlink("$root/bin/grabber_utils.pl", "$dir/bin/grabber_utils.pl") or die $!;
-symlink("$root/webfrontend/html/lang-en.json", "$dir/webfrontend/html/plugins/weather4lox/lang-en.json") or die $!;
+for my $file (glob("$root/webfrontend/html/lang-*.json")) {
+    my ($name) = $file =~ m{([^/]+)\z};
+    symlink($file, "$dir/webfrontend/html/plugins/weather4lox/$name") or die $!;
+}
 
 sub fixture {
     my ($path, $contents) = @_;
@@ -53,6 +57,7 @@ package LWP::UserAgent;
 sub new { bless {}, shift }
 sub get {
     my $name = $_[1] =~ /(nowcast|forecast|hourcast)/ ? $1 : 'geo';
+    print STDOUT "API language $1\n" if $_[1] =~ /[?&]language=([^&]*)/;
     open(my $fh, '<:raw', "$ENV{WO_TEST_HOME}/$name") or die "$name: $!";
     return bless { content => do { local $/; <$fh> } }, 'LWP::TestResponse';
 }
@@ -62,7 +67,8 @@ sub status_line { '200 OK' }
 1;
 PERL
 fixture('bin/weather4lox_log.pl', 'sub startWeatherLog { 1 } 1;');
-fixture('weather4lox.cfg', "[WETTERONLINE]\nSTATIONID=villach\n[SERVER]\nLANG=en\nCRON=60\nMASKKEYS=1\n");
+sub language { fixture('weather4lox.cfg', "[WETTERONLINE]\nSTATIONID=villach\n[SERVER]\nLANG=$_[0]\nCRON=60\nMASKKEYS=1\n") }
+language('en');
 fixture('geo', 'WO.geo = {"gid":"1","lat":"46.6","lon":"13.8","alt":"500","locationname":"Test"};');
 
 my $tz = 'Europe/Vienna';
@@ -115,13 +121,13 @@ for my $case (
             push(@dayparts, { values_at(@$part{qw(epoch symbol direction)}, ($part->{epoch} - $first) / 36000) });
         }
         push(@daily, {
-            date => iso(epoch($date, $day, 0)), dayparts => \@dayparts,
+            date => iso(epoch($date, $day, 0)), symbol => 'so____', dayparts => \@dayparts,
             sun => { rise => iso(epoch($date, $day, 7)), set => iso(epoch($date, $day, 18)) },
         });
     }
     fixture('forecast', encode_json(\@daily));
     fixture('hourcast', encode_json({ hours => [map { +{ values_at($first + $_ * 3600, 'nb____', 1, $_ / 10) } } 0 .. 31] }));
-    fixture('nowcast', encode_json({ current => { date => iso($first) } }));
+    fixture('nowcast', encode_json({ current => { date => iso($first), symbol => 'mo____', weather_condition_image => 'clear_night' } }));
 
     unlink("$dir/hourlyforecast.json");
     is(system($^X, "-I$dir/sdk", "-I$root/bin/lib", "$root/bin/grabber_wetteronline.pl", '--hourly'), 0, "$name: grabber runs");
@@ -143,5 +149,51 @@ for my $case (
     is_deeply([map { $_->{temperature}{air} } @$hourly], [map { sprintf('%.1f', $_ / 10) + 0 } 0 .. $#$hourly],
         "$name: the temperature is interpolated");
 }
+
+# The descriptions are German texts of the grabber or come from lang-<language>.json (English if there is no such file).
+# Uses the answers of the last case.
+sub descriptions {
+    my ($language) = @_;
+    language($language);
+    unlink(map { "$dir/$_.json" } qw(current dailyforecast hourlyforecast));
+    my $output = join('', map { `$^X -I$dir/sdk -I$root/bin/lib $root/bin/grabber_wetteronline.pl --$_` } qw(current daily hourly));
+    my @data = map {
+        open(my $fh, '<:raw', "$dir/$_.json") or die "$_: $!";
+        decode_json(do { local $/; <$fh> })->{$_};
+    } qw(current dailyforecast hourlyforecast);
+    my %hourly;
+    # clear entries: with the information whether it is night
+    for my $entry (@{$data[2]}) {
+        my $code = $entry->{weatherCode}{weather4lox};
+        $code .= $entry->{isNight} ? '_night' : '_day' if $code eq 'clear';
+        $hourly{$code}{ $entry->{weatherCode}{description} } = 1;
+    }
+    my ($locale) = $output =~ /API language (\S+)/;
+    return ($locale, $data[0]{weatherCode}{description}, $data[1][0]{weatherCode}{description},
+        { map { $_ => join('|', sort keys %{$hourly{$_}}) } keys %hourly });
+}
+
+my @codes = qw(clear_day clear_night partly_cloudy cloudy overcast overcast_rain_2 fog);
+for my $case (['en', 'en-US', 'en'], ['cs', 'cs-CZ', 'cs'], ['pl', 'pl-PL', 'pl'], ['da', 'da-DK', 'en'], ['', 'en-US', 'en']) {
+    my ($language, $locale, $file) = @$case;
+    open(my $fh, '<:raw', "$root/webfrontend/html/lang-$file.json") or die $!;
+    my $texts = decode_json(do { local $/; <$fh> })->{weather_descriptions};
+    my ($api, $current, $daily, $hourly) = descriptions($language);
+    $language = "LANG=$language";
+    is($api, $locale, "$language: the API gets a locale");
+    is($current, $texts->{clear_night}, "$language: current description");
+    is($daily, $texts->{clear_day}, "$language: daily description");
+    is_deeply($hourly, { map { $_ => $texts->{$_} } @codes }, "$language: hourly descriptions, delivered and calculated");
+}
+
+my ($api, $current, $daily, $hourly) = descriptions('de');
+is($api, 'de-DE', 'LANG=de: the API gets a locale');
+is($current, 'Klar', 'LANG=de: current description');
+is($daily, 'Sonnig', 'LANG=de: daily description');
+delete(@$hourly{qw(clear_day clear_night)});    # taken from the symbol of the part, not from sunrise and sunset
+is_deeply($hourly, {
+    partly_cloudy => "Teilweise bew\x{f6}lkt", cloudy => "Bew\x{f6}lkt", overcast => 'Bedeckt',
+    overcast_rain_2 => 'Bedeckt mit Regen', fog => 'Nebelig',
+}, 'LANG=de: hourly descriptions, delivered and calculated');
 
 done_testing();
