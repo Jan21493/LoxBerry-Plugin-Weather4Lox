@@ -217,6 +217,35 @@ sub apiCall {
 
 
 ##########################################################################
+# Keep the last API response of a grabber that adds its values to the files of the weather service.
+# The weather service rewrites these files, so the values have to be added again if it is fetched
+# more often. With the kept response this needs no additional API call.
+# Parameters:
+#   $filepath - directory for file
+#   $name     - name of the file (without .json)
+#   $source   - what was requested (e.g. URL or station ID), a response for something else is not used
+#   $res      - decoded response
+#   $maxAge   - maximum age in minutes
+# loadResponse() returns (response, epoch of the API call) or an empty list
+
+sub saveResponse {
+    my ($filepath, $name, $source, $res) = @_;
+    writeJsonFile($filepath, $name, { fetchedAt => time(), source => $source, response => $res });
+    return;
+}
+
+sub loadResponse {
+    my ($filepath, $name, $source, $maxAge) = @_;
+    return unless -f "$filepath/$name.json";
+    my $kept = readJsonFile($filepath, $name);
+    return unless ref $kept eq 'HASH' && $kept->{response} && ($kept->{source} // '') eq $source;
+    my $age = time() - ($kept->{fetchedAt} // 0);
+    return if $age < 0 || $age > $maxAge * 60;
+    return ($kept->{response}, $kept->{fetchedAt});
+}
+
+
+##########################################################################
 # Helpers to retrieve values from object structure including arrays 
 # these function are used to extracts values from API responses (decoded JSONs)
 ##########################################################################
