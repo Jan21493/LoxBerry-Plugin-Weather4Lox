@@ -121,6 +121,7 @@ my @pollenTypes = qw(alder birch grass mugwort olive ragweed);
 my $pollens = 'alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen';
 
 my @airQualityTypes = qw(pm25 pm10 dust uvIndex uvIndexClearSky carbonMonoxide carbonDioxide ozone ammonia methane aerosolOpticalDepth sulphurDioxide nitrogenDioxide);
+my @airQualityDetails = grep { !/^uvIndex/ } @airQualityTypes;    # the UV index is stored separately
 my $airQualityParams = 'pm2_5,pm10,dust,uv_index,uv_index_clear_sky,carbon_monoxide,carbon_dioxide,ozone,ammonia,methane,aerosol_optical_depth,sulphur_dioxide,nitrogen_dioxide';
 
 my @europeanAqiTypes = qw(maximum pm25 pm10 ozone nitrogenDioxide sulphurDioxide);
@@ -168,27 +169,39 @@ sub pollenLevel {
     return 0;
 }
 
-# Weighted personal mix from pollen levels and config sensitivities
+# Weighted personal mix (0-7) from pollen levels and config sensitivities. The
+# levels are squared, so that high levels count more than in a plain average. The
+# square root brings the result back to the range 0-7.
 sub calculatePersonalMix {
     my ($pollenLevels, $sensitivities) = @_;
     my $weightedSum = 0;
-    my $weightedMax = 0;
     my $totalWeight = 0;
-    my $weightedValue = 0;
 
     for my $type (keys %$pollenLevels) {
-        my $configKey = lc($type);
-        my $weight = $sensitivities->{$configKey} // 0;
-
-        # square to give more weight to higher sensitivity values and higher pollen levels, and divide by max to normalize back to 0-7 range
-        $weightedValue = ($pollenLevels->{$type} ** 2) * $weight / 49;
-
-        $weightedSum += $weightedValue;
+        my $weight = $sensitivities->{lc($type)} // 0;
+        $weightedSum += ($pollenLevels->{$type} ** 2) * $weight;
         $totalWeight += $weight;
-        $weightedMax = $weightedSum if $weightedSum > $weightedMax;
     }
     return 0 unless $totalWeight > 0;
-    return int($weightedMax / $totalWeight + 0.5);
+    return int(sqrt($weightedSum / $totalWeight) + 0.5);
+}
+
+# Copy the values of one hour. Open-Meteo returns null where a forecast ends (after
+# about 3 to 4.5 days, depending on the value). These values are left out instead of
+# being reported as 0. Returns undef if there is no value at all for this hour.
+sub hourValues {
+    my ($hourly, $idx, @types) = @_;
+    my %values = map { $_ => $hourly->{$_}[$idx] + 0 } grep { defined $hourly->{$_}[$idx] } @types;
+    return %values ? \%values : undef;
+}
+
+# Pollen levels and personal mix of one hour, undef without pollen data
+sub hourPollen {
+    my ($hourly, $idx) = @_;
+    my $values = hourValues($hourly, $idx, @pollenTypes) // return undef;
+    my %levels = map { $_ => pollenLevel($_, $values->{$_}) } keys %$values;
+    $levels{personalMix} = calculatePersonalMix(\%levels, \%pollenSensitivity);
+    return \%levels;
 }
 
 ##########################################################################
@@ -259,36 +272,19 @@ if ($curEnvelope && $curEnvelope->{current}) {
 
     # Pollen for current hour
     my $nowIdx = findCurrentHourIndex($times);
-    my %curPollen;
-    for my $type (@pollenTypes) {
-        $curPollen{$type} = pollenLevel($type, $hourlyPollen{$type}[$nowIdx]);
-    }
-    $curPollen{personalMix} = calculatePersonalMix(\%curPollen, \%pollenSensitivity);
-    $cur->{pollen} = \%curPollen;
+    $cur->{pollen} = hourPollen(\%hourlyPollen, $nowIdx);
 
     # Air quality details for current hour
-    $cur->{airQuality} = {};
-    for my $type (@airQualityTypes) {
-        if ($type eq 'uvIndex' || $type eq 'uvIndexClearSky') {
-            next; # handled separately below
-        }
-        $cur->{airQuality}{$type} = ($hourlyAirQuality{$type}[$nowIdx] // 0) + 0;
-    }
+    $cur->{airQuality} = hourValues(\%hourlyAirQuality, $nowIdx, @airQualityDetails);
 
-    my $uvIndex = ($hourlyAirQuality{uvIndex}[$nowIdx] // 0) + 0;
-    if (defined $uvIndex) {
-        $cur->{uvIndex} = $uvIndex;
-    }
-    my $uvIndexClearSky = ($hourlyAirQuality{uvIndexClearSky}[$nowIdx] // 0) + 0;
-    if (defined $uvIndexClearSky) {
-        $cur->{uvIndexClearSky} = $uvIndexClearSky;
+    # UV index: keep the value of the weather service if there is none
+    for my $type (qw(uvIndex uvIndexClearSky)) {
+        my $uv = $hourlyAirQuality{$type}[$nowIdx];
+        $cur->{$type} = $uv + 0 if defined $uv;
     }
 
     # European AQI details for current hour
-    $cur->{europeanAqi} = {};
-    for my $type (@europeanAqiTypes) {
-        $cur->{europeanAqi}{$type} = ($hourlyEuropeanAqi{$type}[$nowIdx] // 0) + 0;
-    }
+    $cur->{europeanAqi} = hourValues(\%hourlyEuropeanAqi, $nowIdx, @europeanAqiTypes);
 
     # Grabber metadata
     $curEnvelope->{openmeteoAq} = {
@@ -332,35 +328,19 @@ if ($hfcEnvelope && $hfcEnvelope->{hourlyforecast}) {
         # hourly data is not guaranteed to be present for all hours in hourlyforecast, so we check if we have a match before adding pollen and AQ data
         if (defined $matchIdx) {
             # Add pollen data for this hour
-            my %hPollen;
-            for my $type (@pollenTypes) {
-                $hPollen{$type} = pollenLevel($type, $hourlyPollen{$type}[$matchIdx]);
-            }
-            $hPollen{personalMix} = calculatePersonalMix(\%hPollen, \%pollenSensitivity);
-            $h->{pollen} = \%hPollen;
+            $h->{pollen} = hourPollen(\%hourlyPollen, $matchIdx);
 
-             # Air quality details for current hour
-            $h->{airQuality} = {};
-            for my $type (@airQualityTypes) {
-                if ($type eq 'uvIndex' || $type eq 'uvIndexClearSky') {
-                    next; # handled separately below
-                }
-                $h->{airQuality}{$type} = ($hourlyAirQuality{$type}[$matchIdx] // 0) + 0;
-            }
-            my $uvIndex = ($hourlyAirQuality{uvIndex}[$matchIdx] // 0) + 0;
-            if (defined $uvIndex) {
-                $h->{uvIndex} = $uvIndex;
-            }
-            my $uvIndexClearSky = ($hourlyAirQuality{uvIndexClearSky}[$matchIdx] // 0) + 0;
-            if (defined $uvIndexClearSky) {
-                $h->{uvIndexClearSky} = $uvIndexClearSky;
+            # Air quality details for this hour
+            $h->{airQuality} = hourValues(\%hourlyAirQuality, $matchIdx, @airQualityDetails);
+
+            # UV index: keep the value of the weather service if there is none
+            for my $type (qw(uvIndex uvIndexClearSky)) {
+                my $uv = $hourlyAirQuality{$type}[$matchIdx];
+                $h->{$type} = $uv + 0 if defined $uv;
             }
 
-            # European AQI details for current hour
-            $h->{europeanAqi} = {};
-            for my $type (@europeanAqiTypes) {
-                $h->{europeanAqi}{$type} = ($hourlyEuropeanAqi{$type}[$matchIdx] // 0) + 0;
-            }
+            # European AQI details for this hour
+            $h->{europeanAqi} = hourValues(\%hourlyEuropeanAqi, $matchIdx, @europeanAqiTypes);
         } else {
             $h->{pollen} = undef;
             $h->{airQuality} = undef; 
@@ -455,7 +435,10 @@ if ($dfcEnvelope && $dfcEnvelope->{dailyforecast}) {
                     # For UV index only the maximum is relevant
                     $d->{$type} = $max;
                 } else {
-                    $dAirQuality{avg}{$type} = int($sum / scalar(@levels) + 0.5);
+                    # The optical depth is usually below 0.5, as an integer it would always be 0
+                    $dAirQuality{avg}{$type} = $type eq 'aerosolOpticalDepth'
+                        ? sprintf('%.2f', $sum / scalar(@levels)) + 0
+                        : int($sum / scalar(@levels) + 0.5);
                     $dAirQuality{max}{$type} = $max;
                 }
             }
