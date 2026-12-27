@@ -13,7 +13,7 @@ use JSON::PP qw(encode_json decode_json);
 
 my $root = "$FindBin::Bin/..";
 my $dir = tempdir(CLEANUP => 1);
-make_path(map { "$dir/$_" } qw(sdk/LoxBerry sdk/LWP sdk/Astro sdk/Math/Function bin));
+make_path(map { "$dir/$_" } qw(sdk/LoxBerry sdk/LWP sdk/Astro sdk/Math/Function/Interpolator bin));
 symlink("$root/bin/grabber_utils.pl", "$dir/bin/grabber_utils.pl") or die $!;
 
 sub fixture {
@@ -46,6 +46,7 @@ sub LOGERR { print STDERR "ERR @_\n" } sub LOGCRIT { print STDERR "CRIT @_\n" }
 PERL
 fixture('sdk/Astro/MoonPhase.pm', "package Astro::MoonPhase;\nsub phase { return (0.5, 1, 14.8) }\n1;\n");
 fixture('sdk/Math/Function/Interpolator.pm', "package Math::Function::Interpolator;\n1;\n");
+fixture('sdk/Math/Function/Interpolator/Linear.pm', "package Math::Function::Interpolator::Linear;\n1;\n");
 fixture('sdk/LWP/UserAgent.pm', <<'PERL');
 package LWP::UserAgent;
 sub new { bless {}, shift }

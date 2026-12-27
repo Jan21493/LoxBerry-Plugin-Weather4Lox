@@ -845,6 +845,25 @@ sub _epochToTimePiece {
 }
 
 ##########################################################################
+# Convert a local date and time without UTC offset ("2026-03-13", "09:00") in
+# the given IANA timezone to a Unix epoch timestamp.
+
+sub _localToEpoch {
+    my ($date, $time, $tz) = @_;
+    my ($year, $month, $day) = ($date // '') =~ /^(\d{4})-(\d{2})-(\d{2})$/ or return undef;
+    my ($hour, $minute) = ($time // '') =~ /^(\d{1,2}):(\d{2})$/ or return undef;
+    my $epoch;
+    {
+        local $ENV{TZ} = $tz // 'UTC';
+        POSIX::tzset();
+        # -1: let mktime find out whether daylight saving time applies
+        $epoch = POSIX::mktime(0, $minute, $hour, $day, $month - 1, $year - 1900, 0, 0, -1);
+    }
+    POSIX::tzset();
+    return $epoch;
+}
+
+##########################################################################
 # Run POSIX::strftime for a given epoch in the specified IANA timezone.
 # Equivalent to strftime($fmt, localtime_in_tz($epoch, $tz)).
 

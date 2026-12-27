@@ -86,6 +86,7 @@ if ($verbose) {
 LOGOK "-------------------- START OF: $0, Version $version --------------------";
 
 requireOrLogdie('Math::Function::Interpolator');
+requireOrLogdie('Math::Function::Interpolator::Linear');
 requireOrLogdie('Astro::MoonPhase');
 
 # all values in current, daily, and hourly JSONs are in local time, so proper time zone information is important
@@ -216,10 +217,12 @@ if (!$obs_local_time_str) {
     $obs_local_time_str = $results->{weather}[0]->{date} . ' ' . $results->{current_condition}[0]->{observation_time}; # time is in UTC
     my $obs_t = Time::Piece->strptime($obs_local_time_str, "%Y-%m-%d %R %p");
     $currentEpoch = $obs_t->epoch;
+    # The date is the local one, but the time is UTC: around midnight they belong to different days, so use the day closest to now
+    $currentEpoch += 86400 * sprintf("%.0f", (time() - $currentEpoch) / 86400);
     LOGDEB "No local observation time ('localObsDateTime') provided by wttr.in, API has changed. Combining date and observation time to: $obs_local_time_str, Local time is " . _epochToIso($currentEpoch, $timezone) . ".";
 } else {
     my $obs_t = Time::Piece->strptime($obs_local_time_str, "%Y-%m-%d %R %p");
-    $currentEpoch = $obs_t->epoch;
+    $currentEpoch = _localToEpoch($obs_t->ymd, $obs_t->strftime("%H:%M"), $timezone);
     LOGDEB "Using local observation time from wttr.in: $obs_local_time_str.";
 }
 
@@ -375,12 +378,12 @@ if ( $daily ) {
 
     for my $resDay ( @{$results->{weather}} ) {
 
-        my $dt = Time::Piece->strptime($resDay->{date}, "%Y-%m-%d");
+        my $dayEpoch = _localToEpoch($resDay->{date}, "00:00", $timezone);
 
         # time
         my %time;
-        $time{datetime} = _epochToIso($dt->epoch, $timezone);
-        $time{epoch}    = $dt->epoch;
+        $time{datetime} = _epochToIso($dayEpoch, $timezone);
+        $time{epoch}    = $dayEpoch;
 
         # sunrise / sunset from astronomy data
         my ($sunrise, $sunset) = @{$sunTimes{$resDay->{date}}}{qw(sunrise sunset)};
@@ -397,7 +400,7 @@ if ( $daily ) {
         my @d_viss;
         for my $hr ( @{$resDay->{hourly}} ) {
             push @d_pops, $hr->{chanceofrain} if looks_like_number($hr->{chanceofrain});
-            $d_prec += $hr->{precipMM} if $hr->{precipMM};  # 3-hourly FC, but value is in (mm/3 hours)
+            $d_prec += $hr->{precipMM} * 3 if $hr->{precipMM};  # one entry for 3 hours, but the value is the amount per hour
             push @d_gusts, $hr->{WindGustKmph} if looks_like_number($hr->{WindGustKmph});
             push @d_winds, $hr->{windspeedKmph} if looks_like_number($hr->{windspeedKmph});
             push @d_winddirs, $hr->{winddirDegree} if looks_like_number($hr->{winddirDegree});
@@ -478,7 +481,7 @@ if ( $daily ) {
 
         # moon
         my %moon;
-        my ($moonphase, $moonillum, $moonage) = (Astro::MoonPhase::phase($dt->epoch))[0,1,2];
+        my ($moonphase, $moonillum, $moonage) = (Astro::MoonPhase::phase($dayEpoch))[0,1,2];
         $moon{age}       = sprintf("%.2f", $moonage) + 0;
         $moon{percent}   = sprintf("%.2f", $moonillum * 100) + 0;
         $moon{phase}     = sprintf("%.2f", $moonphase * 100) + 0;
@@ -569,9 +572,7 @@ if ( $hourly ) {
 
     for my $daily_entry ( @{$results->{weather}} ) {
         for my $hr ( @{$daily_entry->{hourly}} ) {
-            my $datetime = $daily_entry->{date} . " " . $hr->{time}/100 . ":00";
-            my $t = Time::Piece->strptime($datetime, "%Y-%m-%d %H:%M");
-            my $ep = $t->epoch;
+            my $ep = _localToEpoch($daily_entry->{date}, $hr->{time}/100 . ":00", $timezone);  # local time without UTC offset
             push ( @epoches, $ep );
             $temps{$ep} = $hr->{tempC};
             $temps = Math::Function::Interpolator::Linear->new( points => \%temps );
