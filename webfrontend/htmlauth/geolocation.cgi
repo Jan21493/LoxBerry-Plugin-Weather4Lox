@@ -24,10 +24,10 @@ use LoxBerry::Web;
 use CGI::Carp qw(fatalsToBrowser);
 use CGI;
 use LWP::UserAgent;
-use JSON qw( decode_json );
 use utf8;
-use Encode qw(encode_utf8);
 use URI::Escape;
+use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(safe_name html_escape js_attr location_results);
 use warnings;
 use strict;
 
@@ -47,10 +47,6 @@ our $search;
 our $queryurl;
 our $res;
 our $ua;
-our $json;
-our $decoded_json;
-our $urlstatus;
-our $urlstatuscode;
 our $i;
 our $results;
 our $lat;
@@ -89,7 +85,8 @@ my $template = HTML::Template->new(
     #associate => $cfg,
 );
 
-my $service = $R::service;
+# Prefix of the field IDs in the settings form, used in HTML and JavaScript
+my $service = safe_name($R::service, "server");
 $template->param( "SERVICE", $service);
 
 ##########################################################################
@@ -115,28 +112,16 @@ if ($search) {
   $ua->default_header('Accept' => 'application/json');
   $res = $ua->get($queryurl);
 
-  $json=$res->decoded_content();
-  $json = encode_utf8( $json );
-
-  # JSON Answer - with error handling for non-JSON responses
-  eval {
-    $decoded_json = decode_json( $json );
-  };
-  if ($@) {
-    my $http_status = $res->status_line;
-    my $preview = substr($json, 0, 200);
-    $preview =~ s/</&lt;/g;
-    $preview =~ s/>/&gt;/g;
-    $table = "<tr><td>Error parsing API response (HTTP $http_status).<br>Response: <code>$preview</code></td></tr>\n";
+  # JSON Answer - with error handling for HTTP failures and invalid responses
+  my ($decoded_json, $error) = location_results($res);
+  if (defined $error) {
+    $table = "<tr><td>" . html_escape($error) . "</td></tr>\n";
     $template->param( "TABLE", $table);
     LoxBerry::Web::head();
     print $template->output();
     LoxBerry::Web::foot();
     exit;
   }
-
-  $urlstatus = $res->status_line;
-  $urlstatuscode = substr($urlstatus,0,3);
 
   # Count results
   $numrestotal = 0;
@@ -175,10 +160,9 @@ if ($search) {
         # Build field ID prefix: for "server" service, coord fields have no prefix
         my $coord_prefix = ($service eq "server") ? "" : $service;
 
-        # Escape city/country for safe embedding inside a JS single-quoted string:
-        # backslash must be escaped first, then single-quote.
-        (my $city_js    = $city)    =~ s/\\/\\\\/g; $city_js    =~ s/'/\\'/g;
-        (my $country_js = $country) =~ s/\\/\\\\/g; $country_js =~ s/'/\\'/g;
+        # Escape city/country for the JS single-quoted strings inside onClick="..."
+        my $city_js    = js_attr($city);
+        my $country_js = js_attr($country);
         # Add City and Country update
         $addon = "";
         if ($service eq "server") {
@@ -188,7 +172,7 @@ if ($search) {
           $addon = ";window.opener.document.getElementById('" . $service . "city').value = '$city_js'";
           $addon = $addon . ";window.opener.document.getElementById('" . $service . "country').value = '$country_js'";
         }
-        $table = $table . "<tr><td align=\"right\">$i\.</td><td>$results->{display_name}</td>\n";
+        $table = $table . "<tr><td align=\"right\">$i\.</td><td>" . html_escape($results->{display_name}) . "</td>\n";
         $table = "$table" ."<td style=\"vertical-align: middle; text-align: center\"><button type=\"button\" data-role=\"button\" data-inline=\"true\" data-mini=\"true\" onClick=\"window.opener.document.getElementById('" . $coord_prefix . "coordlat').value = '$lat';window.opener.document.getElementById('" . $coord_prefix . "coordlong').value = '$long';window.opener.document.getElementById('" . $coord_prefix . "city').value = '$city_js';window.opener.document.getElementById('" . $coord_prefix . "country').value = '$country_js'$addon;window.close()\"> <font size=\"-1\">" . $L{'SETTINGS.BUTTON_APPLY'} .  "</font></button></td></tr>\n";
         $i++;
       };

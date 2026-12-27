@@ -98,7 +98,7 @@ my $lbphtmldir = $ENV{LANG_DIR};
                     ])
                     self.assertIn("Missing language name", result.stderr)
                     self.assertIn("Invalid theme language file", result.stderr)
-        self.assertIn('$cfg->param("WEB.LANG", "$R::themelang");', index)
+        self.assertIn('$cfg->param("WEB.LANG", $themelang_value);', index)
 
     def test_javascript_language_loading(self):
         cases = []
