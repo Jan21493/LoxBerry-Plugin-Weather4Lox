@@ -91,7 +91,7 @@ sub get {
     open my $fh, '<:raw', "$ENV{UNITS_TEST_HOME}/$file.json" or die $!;
     my $data = JSON::PP->new->utf8->decode(do { local $/; <$fh> });
     if ($file eq 'forecast' && $url =~ /[?&]units_wind=kph(?:&|$)/) {
-        $_->{wind_avg} *= 3.6 for @{ $data->{forecast}{hourly} };
+        for my $hour (@{ $data->{forecast}{hourly} }) { $_ *= 3.6 for @$hour{qw(wind_avg wind_gust)} }
     }
     return bless { content => JSON::PP->new->utf8->encode($data) }, 'LWP::TestResponse';
 }
@@ -122,7 +122,8 @@ fixture('forecast.json', encode_json({
     latitude => 46.6, longitude => 13.8, timezone => 'UTC', station => { elevation => 29.98 },
     current_conditions => { time => $now, icon => 'clear-day', feels_like => 6.7, dew_point => 6.6 },
     forecast => { daily => [], hourly => [map { {
-        time => $now + $_ * 3600, icon => 'clear-day', air_temperature => 3, wind_avg => 5, wind_direction => 90,
+        time => $now + $_ * 3600, icon => 'clear-day', air_temperature => 3, wind_avg => 5, wind_gust => 10, wind_direction => 90,
+        sea_level_pressure => 1021.3,   # the hourly forecast has no station_pressure
     } } 1 .. 3] },
 }));
 # Deliberately reorder ob_fields to ensure values are matched by field name.
@@ -159,7 +160,7 @@ is($weatherflow->{location}{elevation}, 29.98, 'weatherflow: elevation from fore
 is_deeply($current->{temperature}, { air => 8.5, feelsLike => 6.7, windChill => undef, heatIndex => undef },
     'weatherflow: observed air temperature and available derived temperatures in Celsius');
 is($current->{humidity}, 87, 'weatherflow: observed relative humidity in percent');
-is($current->{pressure}, 988, 'weatherflow: observed station pressure in mb');
+is($current->{pressure}, 992, 'weatherflow: observed pressure at sea level in mb, not the station pressure');
 is($current->{dewpoint}, 6.6, 'weatherflow: dew point from forecast current conditions');
 is($current->{solarRadiation}, 9, 'weatherflow: observed solar radiation in W/m2');
 is($current->{uvIndex}, 0, 'weatherflow: observed UV index rounded to an integer');
@@ -170,6 +171,8 @@ is($current->{precipitation}{rain1hr}, undef, 'weatherflow: one-minute rain is n
 is($current->{precipitation}{type}, 'rain', 'weatherflow: observation precipitation code 1 means rain');
 my $hfc = decode_json(slurp("$dir/hourlyforecast.json"))->{hourlyforecast};
 is($hfc->[0]{wind}{speed}, 18, 'weatherflow: hourly wind of 5 m/s is 18 km/h');
+is($hfc->[0]{wind}{gust}, 36, 'weatherflow: hourly gusts of 10 m/s are 36 km/h');
+is($hfc->[0]{pressure}, 1021, 'weatherflow: hourly pressure at sea level in mb');
 
 run_grabber('visualcrossing', '--current', '--daily', '--hourly');
 my $cur = decode_json(slurp("$dir/current.json"))->{current};
