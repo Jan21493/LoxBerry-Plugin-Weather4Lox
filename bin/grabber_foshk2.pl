@@ -185,10 +185,16 @@ if (defined $rainToday) {
     $precipitation{rainToday} = $rainToday;
 }
 
-my$rain1hr   = getFormatted('%.2f', $results, 'hourlyrainmm');                 # cur_prec_1hr   - 1h precipitation rate (mm)
+my $rain1hr   = getFormatted('%.2f', $results, 'hourlyrainmm');                # cur_prec_1hr   - precipitation of the last hour (mm)
 if (defined $rain1hr) {
     LOGDEB "Adding/overwriting 1-hour precipitation with $rain1hr mm.";
     $precipitation{rain1hr}   = $rain1hr;
+}
+
+my $rainRate  = getFormatted('%.2f', $results, 'rainratemm');                  # cur_prec_rate  - precipitation rate (mm/h)
+if (defined $rainRate) {
+    LOGDEB "Adding/overwriting precipitation rate with $rainRate mm/h.";
+    $precipitation{rainRate}  = $rainRate;
 }
 
 $cur->{precipitation} = \%precipitation;

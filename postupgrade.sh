@@ -148,6 +148,17 @@ if [ -f "$SETTINGS_BACKUP" ]; then
     fi
 fi
 
+echo "<INFO> Restore recorded observations"
+OBS_BACKUP="/tmp/${ARGV1}_upgrade/data/observations.db"
+if [ -f "$OBS_BACKUP" ]; then
+    # The data folder is deleted during an upgrade.
+    if ! mkdir -p "$ARGV5/data/plugins/$ARGV3" || \
+       ! cp -p -v "$OBS_BACKUP" "$ARGV5/data/plugins/$ARGV3/"; then
+        echo "<ERROR> Cannot restore observations.db; backup retained in /tmp/${ARGV1}_upgrade"
+        exit 2
+    fi
+fi
+
 restore_frontend_files() {
     local dest_dir=$1
     local language_file=$2

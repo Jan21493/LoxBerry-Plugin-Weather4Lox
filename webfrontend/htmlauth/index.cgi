@@ -28,6 +28,7 @@ use LoxBerry::Web;
 use Encode qw(encode);
 use lib "$lbpbindir/lib";
 use Weather4Lox::Languages qw(discover_languages);
+use Weather4Lox::Observations qw(@LXH_PERIODS @LXD_PERIODS);
 use Weather4Lox::OpenMeteo qw(@MODELS);
 use Weather4Lox::LoxValues qw(DEFAULT_LOX_PREFIX lox_value_names selected_lox_values);
 
@@ -144,10 +145,16 @@ if ($cgi->param('saveformdata2')) {
         }
     }
 
+    # Recorded values of the last hours and days
+    my $lxh = join(';', grep { $cgi->param("lxh$_") } @LXH_PERIODS);
+    my $lxd = join(';', grep { $cgi->param("lxd$_") } @LXD_PERIODS);
+
     # Write configuration file(s)
     $cfg->param("SERVER.SENDDFC", "$dfc");
     $cfg->param("SERVER.SENDHFC", "$hfc");
     $cfg->param("SERVER.SENDNXH", "$nxh");
+    $cfg->param("SERVER.SENDLXH", $lxh);
+    $cfg->param("SERVER.SENDLXD", $lxd);
     $cfg->param("SERVER.SENDUDP", $cgi->param('sendudp') // '');
     $cfg->param("SERVER.UDPPORT", $cgi->param('udpport') // '');
     $cfg->param("SERVER.MSNO", $cgi->param('msno') // '');
@@ -270,22 +277,6 @@ if ($form eq "1" || !$form) {
         -default => $cfg->param('SERVER.WEATHERSERVICE'),
     );
     $template->param( WEATHERSERVICE => $wservice );
-
-    # Weather Service for Observations
-    $template->param("CURRENT_WEATHERSERVICEOBS", $cfg->param("SERVER.WEATHERSERVICEOBS"));
-
-    @values = ( 'visualcrossing', );
-    %labels = (
-        'visualcrossing' => 'Visual Crossing',
-    );
-    my $wserviceobs = $cgi->popup_menu(
-        -name    => 'weatherserviceobs',
-        -id      => 'weatherserviceobs',
-        -values  => \@values,
-        -labels  => \%labels,
-        -default => $cfg->param('SERVER.WEATHERSERVICEOBS'),
-    );
-    $template->param( WEATHERSERVICEOBS => $wserviceobs );
 
     # DFC Weather Service
     $template->param("CURRENT_WEATHERSERVICEDFC", $cfg->param("SERVER.WEATHERSERVICEDFC"));
@@ -588,7 +579,7 @@ if ($form eq "1" || !$form) {
     );
     $template->param( MASKKEYS => $maskkeys );
 
-    # fetch observations
+    # Fill missing observations with a manual fetch
     @values = ('0', '1' );
     %labels = (
         '0' => $L{'SETTINGS.LABEL_OFF'},
@@ -618,7 +609,7 @@ if ($form eq "1" || !$form) {
     );
     $template->param( GETDATA => $getdata );
 
-    # GetData Observations
+    # Record observations
     @values = ('0', '1' );
     %labels = (
         '0' => $L{'SETTINGS.LABEL_OFF'},
@@ -716,10 +707,10 @@ if ($form eq "1" || !$form) {
     );
     $template->param( CRON_LOCAL => $cron_local );
 
-    # Cron observations
+    # Fill hours without a recording from Open-Meteo
     @values = ('24', '0' );
     %labels = (
-         '24' => $L{'SETTINGS.LABEL_1DAY_MIDNIGHT'},
+         '24' => $L{'SETTINGS.LABEL_OBS_FILL_GAPS'},
          '0' => $L{'SETTINGS.LABEL_CALCULATED_ONLY'},
     );
     my $cronobs = $cgi->popup_menu(
@@ -1053,6 +1044,22 @@ if ($form eq "1" || !$form) {
         );
     }
     $template->param( NXH => $nxh );
+
+    # LXH and LXD: recorded values of the last hours and days
+    $template->param( OBS_RECORDED => $cfg->param('SERVER.USEWEATHEROBS') ? 1 : 0 );
+    for my $set (['lxh', \@LXH_PERIODS], ['lxd', \@LXD_PERIODS]) {
+        my ($prefix, $periods) = @$set;
+        my %selected = map { $_ => 1 } split /;/, $cfg->param('SERVER.SEND' . uc $prefix) // '';
+        $template->param( uc $prefix => join '', map {
+            $cgi->checkbox(
+                -name    => "$prefix$_",
+                -id      => "$prefix$_",
+                -checked => $selected{$_} ? 1 : 0,
+                -value   => '1',
+                -label   => sprintf($L{'SETTINGS.LABEL_' . uc($prefix) . '_AGG'}, $_),
+            )
+        } @$periods );
+    }
 
 #########################################################################################
 # Menu: Website / Cloud weather Emulator

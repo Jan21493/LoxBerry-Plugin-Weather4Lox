@@ -280,6 +280,20 @@ class UpgradeAssetsTest(unittest.TestCase):
                 self.assertEqual(settings.stat().st_mode & 0o777, 0o640)
                 self.assertFalse(self.backup.exists())
 
+    def test_recorded_observations_survive_replaced_data_directory(self):
+        database = self.home / "data/plugins/weather4lox/observations.db"
+        state = self.log / "observations_state.json"
+        database.parent.mkdir(parents=True)
+        database.write_bytes(b"SQLite format 3\0recorded")
+        state.write_text('{"hour": 1}')
+        self.run_upgrade("preupgrade.sh")
+        shutil.rmtree(database.parent)
+        state.unlink()
+        self.run_upgrade("postupgrade.sh")
+        self.assertEqual(database.read_bytes(), b"SQLite format 3\0recorded")
+        self.assertEqual(state.read_text(), '{"hour": 1}')
+        self.assertFalse(self.backup.exists())
+
     def test_pollen_backup_failure_aborts_upgrade(self):
         settings = self.html / "w4l-settings.json"
         settings.write_text('{"pollen": {"grass": 7}}')

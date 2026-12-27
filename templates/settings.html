@@ -88,7 +88,7 @@
                                                     </tr>
                                                     <tr>
                                                         <td width="25%">
-                                                            <label id="labelweatherserviceobs"><TMPL_VAR SETTINGS.LABEL_FETCH_WEATHER_SERVICE_OBS></label>
+                                                            <label id="labelfetchobs"><TMPL_VAR SETTINGS.LABEL_FETCH_WEATHER_SERVICE_OBS></label>
                                                         </td>
                                                         <td>
                                                             <table border="0" width="100%"><tr>
@@ -276,24 +276,10 @@
                                                     </tr>
                                                     <tr>
                                                         <td width="25%">
-                                                            <label id="labelweatherserviceobs"><TMPL_VAR SETTINGS.LABEL_WEATHER_SERVICE_OBS></label>
+                                                            <label id="labeluseweatherobs"><TMPL_VAR SETTINGS.LABEL_FETCH_DATA_OBS></label>
                                                         </td>
                                                         <td width="50%">
-                                                            <TMPL_VAR WEATHERSERVICEOBS>
-                                                        </td>
-                                                        <td width="5%">
-                                                            &nbsp;
-                                                        </td>
-                                                        <td width="20%">
-                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_CONFIGURE_WEATHER_SERVICE_OBS></font>
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td width="25%">
-                                                            <label id="labelauto"><TMPL_VAR SETTINGS.LABEL_FETCH_DATA_OBS></label>
-                                                        </td>
-                                                        <td width="50%">
-                                                            <table border="0" width="100%">
+                                                            <table class="mobile-stack" border="0" width="100%">
                                                                 <tr>
                                                                     <td><TMPL_VAR USEWEATHEROBS></td>
                                                                     <td width="100%"><TMPL_VAR CRON_OBS></td>
@@ -304,7 +290,7 @@
                                                             &nbsp;
                                                         </td>
                                                         <td width="20%">
-                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_FREE_ACCOUNT_OBS></font>
+                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_FETCH_DATA_OBS></font>
                                                         </td>
                                                     </tr>
                                                 </table>
@@ -910,7 +896,6 @@
     $('select[name=weatherservice]').attr('data-mini','true');
     $('select[name=weatherservicedfc]').attr('data-mini','true');
     $('select[name=weatherservicehfc]').attr('data-mini','true');
-    $('select[name=weatherserviceobs]').attr('data-mini','true');
     $('select[name=metric]').attr('data-mini','true');
     $('select[name=serverlang]').attr('data-mini','true');
     $('select[name=cron]').attr('data-mini','true');
@@ -996,7 +981,6 @@
     // ── Service configuration ─────────────────────────────
     var serviceSlots = [
         { enabled: 'select[name=getdata]',         select: '#weatherservice' },
-        { enabled: 'select[name=useweatherobs]',   select: '#weatherserviceobs' },
         { enabled: 'select[name=usealternatedfc]', select: '#weatherservicedfc' },
         { enabled: 'select[name=usealternatehfc]', select: '#weatherservicehfc' }
     ];
@@ -1225,8 +1209,6 @@
             $("select[name=fetchobs]").val("0");
             $('#fetchobs').flipswitch('refresh');
             $('#fetchobs').flipswitch('disable');
-            $('#weatherserviceobs').addClass('ui-disabled');
-            $('#weatherserviceobs').selectmenu('refresh');
         }
         if ($("select[name=wugrabber]").val() === "0") {
             $('#labelwustationid').addClass('ui-disabled');
@@ -1325,7 +1307,7 @@
     });
 
     // Auto-expand/collapse collapsibles on weather service changes
-    $(document).on('change', '#weatherservice, #weatherserviceobs, #weatherservicedfc, #weatherservicehfc', function() {
+    $(document).on('change', '#weatherservice, #weatherservicedfc, #weatherservicehfc', function() {
         // Keep all service sections in sync with their switches
         toggleWeatherServices();
     });
@@ -1356,8 +1338,6 @@
             $('#fetchobs').removeClass('ui-disabled');
             $('#fetchobs').flipswitch('enable');
             $('#fetchobs').flipswitch('refresh');
-            $('#weatherserviceobs').removeClass('ui-disabled');
-            $('#weatherserviceobs').selectmenu('refresh');
         } else {
             $('#cron_obs').addClass('ui-disabled');
             $('#cron_obs').selectmenu('refresh');
@@ -1365,12 +1345,7 @@
             $("select[name=fetchobs]").val("0");
             $('#fetchobs').flipswitch('refresh');
             $('#fetchobs').flipswitch('disable');
-            $('#weatherserviceobs').addClass('ui-disabled');
-            $('#weatherserviceobs').selectmenu('refresh');
-         }
-
-        // Keep the selected observation service section in sync
-        toggleWeatherServices();
+        }
     });
 
     // Alternate DFC
@@ -1593,6 +1568,14 @@
                                                         </td>
                                                     </tr>
                                                     <tr>
+                                                        <td colspan=3 width="75%">
+                                                            <h4><TMPL_VAR SETTINGS.LABEL_SEND_FORECASTS></h4>
+                                                        </td>
+                                                        <td align="right">
+                                                            &nbsp;
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
                                                         <td width="25%">
                                                             <label id="labeldfc"><TMPL_VAR SETTINGS.LABEL_DFC></label>
                                                         </td>
@@ -1650,8 +1633,55 @@
                                                         </td>
                                                     </tr>
                                                     <tr>
+                                                        <td colspan=3 width="75%">
+                                                            <h4><TMPL_VAR SETTINGS.LABEL_SECTION_WEATHER_OBSERVATIONS></h4>
+                                                            <TMPL_UNLESS OBS_RECORDED><font size="-1" color="red"><TMPL_VAR SETTINGS.HINT_OBS_SWITCHED_OFF></font></TMPL_UNLESS>
+                                                        </td>
+                                                        <td align="right">
+                                                            &nbsp;
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
                                                         <td width="25%">
-                                                            <label id="labelnxh"><TMPL_VAR SETTINGS.LABEL_SEND_PARAMS></label>
+                                                            <label id="labellxh"><TMPL_VAR SETTINGS.LABEL_LXH></label>
+                                                        </td>
+                                                        <td width="50%">
+                                                            <div data-role="collapsible">
+                                                                <h4><TMPL_VAR SETTINGS.LABEL_PLEASECHOOSE></h4>
+                                                                <fieldset data-role="controlgroup">
+                                                                    <TMPL_VAR LXH>
+                                                                </fieldset>
+                                                            </div>
+                                                        </td>
+                                                        <td width="5%">
+                                                            &nbsp;
+                                                        </td>
+                                                        <td width="20%">
+                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_LXH></font>
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td width="25%">
+                                                            <label id="labellxd"><TMPL_VAR SETTINGS.LABEL_LXD></label>
+                                                        </td>
+                                                        <td width="50%">
+                                                            <div data-role="collapsible">
+                                                                <h4><TMPL_VAR SETTINGS.LABEL_PLEASECHOOSE></h4>
+                                                                <fieldset data-role="controlgroup">
+                                                                    <TMPL_VAR LXD>
+                                                                </fieldset>
+                                                            </div>
+                                                        </td>
+                                                        <td width="5%">
+                                                            &nbsp;
+                                                        </td>
+                                                        <td width="20%">
+                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_LXD></font>
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td width="25%">
+                                                            <label id="labelsendparams"><TMPL_VAR SETTINGS.LABEL_SEND_PARAMS></label>
                                                         </td>
                                                         <td width="50%">
                                                             <textarea id="sendparams" name="sendparams" class="textfield" readonly rows="1" style="resize:none; overflow:hidden; width:100%; font-family:monospace; font-size:1.1em;"><TMPL_VAR SENDPARAMS></textarea>
@@ -1840,8 +1870,8 @@
 
                                     <script>
                                         // ── Update the send-params summary field ─────────────────────────────────────
-                                        // Reads all checked DFC/HFC/NXH checkboxes and writes their names to #sendparams
-                                        // Example result: "dfc1, dfc3, hfc2, hfc24, nxh4"
+                                        // Reads all checked DFC/HFC/NXH/LXH/LXD checkboxes and writes their names to #sendparams
+                                        // Example result: "dfc1, dfc3, hfc2, hfc24, nxh4, lxh24, lxd1"
                                         function updateSendParams() {
                                             var parts = [];
                                             // DFC: checkbox names are dfc1..dfc8, but data prefixes are dfc0..dfc7 (day offset)
@@ -1849,10 +1879,10 @@
                                                 var n = parseInt($(this).attr('name').replace('dfc', ''), 10) - 1;
                                                 parts.push('dfc' + n + ($('#mqttstructured').val() === '1' ? '/' : '_'));
                                             });
-                                            // HFC and NXH: checkbox names match data prefixes directly
+                                            // All others: checkbox names match data prefixes directly
                                             // Suffix is '/' when structured MQTT topics are enabled, otherwise '_'
                                             $('input[name^="hfc"]:checked').each(function() { parts.push($(this).attr('name') + ($('#mqttstructured').val() === '1' ? '/' : '_')); });
-                                            $('input[name^="nxh"]:checked').each(function() { parts.push($(this).attr('name') + ($('#mqttstructured').val() === '1' ? '/' : '_')); });
+                                            $('input[name^="nxh"], input[name^="lxh"], input[name^="lxd"]').filter(':checked').each(function() { parts.push($(this).attr('name') + ($('#mqttstructured').val() === '1' ? '/' : '_')); });
 
                                             var $el = $('#sendparams');
                                             $el.val(parts.join(', '));
@@ -1868,8 +1898,8 @@
                                             // Initialize send-params summary on page load based on server-rendered state
                                             updateSendParams();
 
-                                            // Update summary on every DFC/HFC/NXH checkbox change, and when the structured-topics switch is toggled
-                                            $(document).on('change', 'input[name^="dfc"], input[name^="hfc"], input[name^="nxh"], #mqttstructured', function() {
+                                            // Update summary on every checkbox change, and when the structured-topics switch is toggled
+                                            $(document).on('change', 'input[name^="dfc"], input[name^="hfc"], input[name^="nxh"], input[name^="lxh"], input[name^="lxd"], #mqttstructured', function() {
                                                 updateSendParams();
                                             });
                                         });

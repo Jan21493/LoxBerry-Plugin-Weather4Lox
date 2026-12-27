@@ -128,7 +128,6 @@ eval {
     }
 
     if (!$apicheck_error && ( ( ($R->{getdata})         && ($R->{weatherservice}    // '') eq "visualcrossing") ||
-                              ( ($R->{useweatherobs})      && ($R->{weatherserviceobs} // '') eq "visualcrossing") ||
                               ( ($R->{usealternatedfc}) && ($R->{weatherservicedfc} // '') eq "visualcrossing") ||
                               ( ($R->{usealternatehfc}) && ($R->{weatherservicehfc} // '') eq "visualcrossing") ) ) {
         push @checks, "\n" . $L{'SETTINGS.SAVING_CHECK_VISUALCROSSING'};
@@ -276,7 +275,6 @@ eval {
     $cfg->param("SERVER.WEATHERSERVICE", $R->{weatherservice} // "");
     $cfg->param("SERVER.WEATHERSERVICEDFC", $R->{weatherservicedfc} // "");
     $cfg->param("SERVER.WEATHERSERVICEHFC", $R->{weatherservicehfc} // "");
-    $cfg->param("SERVER.WEATHERSERVICEOBS", $R->{weatherserviceobs} // "");
     $cfg->param("SERVER.MASKKEYS", $R->{maskkeys} // "");
     $cfg->param("SERVER.CITY", $R->{city} // "");
     $cfg->param("SERVER.COUNTRY", $R->{country} // "");

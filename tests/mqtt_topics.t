@@ -131,11 +131,21 @@ my %common = (
 # Values of others, one of them below the same top-level topic
 my %foreign = ('w4l/other' => 1, 'garden/pump' => 1);
 my %broker = %foreign;
-my %settings = (TOPIC => 'w4l', MQTTSTRUCTURED => 1, SENDDFC => '1;2', SENDHFC => '1;2;12', SENDNXH => '4;8');
+my %settings = (TOPIC => 'w4l', MQTTSTRUCTURED => 1, SENDDFC => '1;2', SENDHFC => '1;2;12', SENDNXH => '4;8',
+    USEWEATHEROBS => 1, SENDLXH => '1;4', SENDLXD => '1;3');
+
+# Recorded hours and days with 1 mm of rain each
+sub recorded {
+    my ($unit, @numbers) = @_;
+    return [map { +{ $unit => $_, source => 'measured', hours => 24, modelHours => 0, precipitation => { rainHigh => 1 },
+        temperature => $unit eq 'day' ? { avg => 5, min => { air => 1 }, max => { air => 9 } } : { air => 5, min => 1, max => 9 },
+    } } @numbers];
+}
 
 # Run the script with changed settings and return the topics that the broker has afterwards
 sub run_script {
-    my ($changes, $forecast) = @_;
+    my ($changes, $forecast, $hours) = @_;
+    $hours //= [0 .. 4];
     %settings = (%settings, %$changes);
     copy("$root/config/weather4lox.cfg", "$dir/weather4lox.cfg") or die $!;
     my $cfg = Config::Simple->new("$dir/weather4lox.cfg");
@@ -150,6 +160,8 @@ sub run_script {
     fixture("$dir/current.json", encode_json({ location => {}, current => \%common }));
     fixture("$dir/dailyforecast.json", encode_json({ dailyforecast => [map { +{ %common, day => $_ } } $forecast ? (0 .. 3) : ()] }));
     fixture("$dir/hourlyforecast.json", encode_json({ hourlyforecast => [map { +{ %common, hour => $_ } } $forecast ? (1 .. 14) : ()] }));
+    fixture("$dir/hourlyobservations.json", encode_json({ hourlyobservations => recorded(hour => @$hours) }));
+    fixture("$dir/dailyobservations.json", encode_json({ dailyobservations => recorded(day => 0 .. 3) }));
 
     my $output = `"$^X" "$root/bin/datatoloxone.pl" 2>&1`;
     is($?, 0, 'datatoloxone.pl runs') or diag($output);
@@ -168,7 +180,7 @@ sub groups {
 }
 
 run_script({}, 1);
-is(groups('w4l', '/'), 'any aq cur dfc dfc0 dfc1 hfc hfc1 hfc12 hfc2 nxh4 nxh8 plugin', 'first run')
+is(groups('w4l', '/'), 'any aq cur dfc dfc0 dfc1 hfc hfc1 hfc12 hfc2 lxd1 lxd3 lxh1 lxh4 nxh4 nxh8 plugin', 'first run')
     || diag(join(' ', sort keys %broker));
 my $file = "$dir/data/mqtt_topics.json";
 my $list = contents($file);
@@ -181,8 +193,16 @@ is((stat($file))[9], 1, 'without a change the file is not written again');
 run_script({}, 0);
 ok(exists $broker{'w4l/dfc1/date'}, 'forecast is missing: the last values stay in the broker');
 
-run_script({ SENDDFC => '2', SENDHFC => '1', SENDNXH => '' }, 1);
-is(groups('w4l', '/'), 'any aq cur dfc dfc1 hfc hfc1 plugin', 'deselected periods are deleted');
+is_deeply([@broker{qw(w4l/lxh1/prec w4l/lxh1/hours w4l/lxd3/prec w4l/lxh4/ttmean)}], ['2.00', 2, '3.00', '5.0'], 'recorded values are sent');
+run_script({}, 1, [4]);
+is_deeply([map { $broker{"w4l/lxh1/$_"} } qw(prec ttmin ttmax ttmean hours)], [undef, undef, undef, undef, 0],
+    'nothing recorded in the last hour: no old values and no 0 mm, only the number of hours');
+is($broker{'w4l/lxh4/prec'}, '1.00', 'a longer period still has data');
+
+run_script({ SENDDFC => '2', SENDHFC => '1', SENDNXH => '', SENDLXH => '4', SENDLXD => '3' }, 1);
+is(groups('w4l', '/'), 'any aq cur dfc dfc1 hfc hfc1 lxd3 lxh4 plugin', 'deselected periods are deleted');
+run_script({ USEWEATHEROBS => 0 }, 1);
+is(groups('w4l', '/'), 'any aq cur dfc dfc1 hfc hfc1 plugin', 'recording switched off: recorded values are deleted');
 
 {
     local $ENV{W4L_TEST_OFFLINE} = 1;

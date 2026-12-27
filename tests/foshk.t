@@ -94,7 +94,7 @@ my %native = (
     temp => 'tempc', feelsLike => 'feelslikec', windChill => 'windchillc', heatIndex => 'heatindexc',
     winddir => 'winddir', windSpeed => 'windspeedkmh', windGust => 'windgustkmh', humidity => 'humidity',
     pressure => 'baromrelhpa', dewpt => 'dewptc', solar => 'solarradiation', uv => 'uv',
-    precipRate => 'hourlyrainmm', precipTotal => 'dailyrainmm',
+    precipRate => 'rainratemm', rain1hr => 'hourlyrainmm', precipTotal => 'dailyrainmm',
 );
 sub wu_answer {
     my (%v) = @_;
@@ -135,13 +135,14 @@ for my $format (
     subtest "$script: station with all sensors" => sub {
         my $envelope = $grab->(temp => 1.2, feelsLike => -3.1, windChill => -2.5, heatIndex => 0.8, winddir => 0,
             windSpeed => 0, windGust => 3.6, humidity => 81, pressure => 1002.4, dewpt => -1.7, solar => 0, uv => 0,
-            precipRate => 0, precipTotal => 2.5);
+            precipRate => 0, rain1hr => 0.3, precipTotal => 2.5);
         $is_kept->($envelope, {
             temperature => { air => 1.2, windChill => -2.5,
                 $isNative ? (feelsLike => -3.1, heatIndex => 0.8) : (feelsLike => 13, heatIndex => undef) },
             wind => { direction => 0, cardinal => 'N', speed => 0, gust => 3.6 },
             humidity => 81, pressure => 1002, dewpoint => -1.7, solarRadiation => 0, uvIndex => 0,
-            precipitation => { rainToday => 2.5, rain1hr => 0, probability => 30 },
+            # The WU format has a rate only, the amount of the last hour stays the one of the weather service
+            precipitation => { rainToday => 2.5, rain1hr => $isNative ? 0.3 : 1, rainRate => 0, probability => 30 },
         }, 'all values are taken over, also 0');
         is($envelope->{current}{time}{epoch}, $now, 'time of the observation');
         is($envelope->{foshk}{role}, 'localStation', 'metadata of the station');
