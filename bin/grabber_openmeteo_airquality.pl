@@ -66,7 +66,9 @@ my %logOptions = (
 
 # Commandline options
 my $verbose = '';
+my $cached = '';    # add the values of the last API response again, without an API call
 GetOptions ('verbose' => \$verbose,
+            'cached' => \$cached,
             'interval=i' => \$refresh,
             'quiet'   => sub { $verbose = 0 },
             );
@@ -133,11 +135,25 @@ my $url = "https://air-quality-api.open-meteo.com/v1/air-quality"
         . "&hourly=$airQualityParams,$europeanAqiParams,$pollens"
         . "&forecast_days=5&timezone=$timezone";
 
-my $resOM = apiCall(
-	url      => $url,
-	maskKeys => 0,
-	info     => "air quality and pollen data for lat=$lat lon=$lon and timezone=$timezone",
-);
+my $fetchedAt = time();
+my $resOM;
+if ($cached) {
+	# same limit as for outdated data: 3x the interval
+	my $interval = $pcfg->param("SERVER.CRON_AIRQUALITY") || $pcfg->param("SERVER.CRON") || 60;
+	($resOM, $fetchedAt) = loadResponse($lbplogdir, "airquality_response", $url, 3 * $interval);
+	if (!$resOM) {
+		LOGINF "No recent air quality and pollen data to add again. Quitting.";
+		exit 0;
+	}
+	LOGINF "Adding the air quality and pollen data of the last API call again.";
+} else {
+	$resOM = apiCall(
+		url      => $url,
+		maskKeys => 0,
+		info     => "air quality and pollen data for lat=$lat lon=$lon and timezone=$timezone",
+	);
+	saveResponse($lbplogdir, "airquality_response", $url, $resOM);
+}
 
 ##########################################################################
 # Pollen helpers
@@ -255,8 +271,8 @@ sub findCurrentHourIndex {
     return 0;  # fallback to first entry
 }
 
-# Current timestamp for metadata
-my @lt = localtime(time);
+# Timestamp of the API call for metadata
+my @lt = localtime($fetchedAt);
 my $generatedAt = sprintf("%04d-%02d-%02dT%02d:%02d:%02d",
     $lt[5]+1900, $lt[4]+1, $lt[3], $lt[2], $lt[1], $lt[0]);
 
@@ -300,7 +316,7 @@ if ($curEnvelope && $curEnvelope->{current}) {
         LOGINF "Reducing refresh interval for air quality and pollen weather data from $curEnvelope->{refresh} to $refresh minutes.";
         $curEnvelope->{refresh} = $refresh;
     }
-    $curEnvelope->{generatedAt} = $generatedAt;
+    $curEnvelope->{generatedAt} = $generatedAt unless $cached;
 
     writeJsonFile($lbplogdir, "current", $curEnvelope);
     LOGOK "Merged air quality + pollen into current.json";
@@ -362,7 +378,7 @@ if ($hfcEnvelope && $hfcEnvelope->{hourlyforecast}) {
         LOGINF "Reducing refresh interval for air quality and pollen weather data from $hfcEnvelope->{refresh} to $refresh minutes.";
         $hfcEnvelope->{refresh} = $refresh;
     }
-    $hfcEnvelope->{generatedAt} = $generatedAt;
+    $hfcEnvelope->{generatedAt} = $generatedAt unless $cached;
 
     writeJsonFile($lbplogdir, "hourlyforecast", $hfcEnvelope);
     LOGOK "Merged air quality + pollen into hourlyforecast.json";
@@ -488,7 +504,7 @@ if ($dfcEnvelope && $dfcEnvelope->{dailyforecast}) {
         LOGINF "Reducing refresh interval for air quality and pollen weather data from $dfcEnvelope->{refresh} to $refresh minutes.";
         $dfcEnvelope->{refresh} = $refresh;
     }
-    $dfcEnvelope->{generatedAt} = $generatedAt;
+    $dfcEnvelope->{generatedAt} = $generatedAt unless $cached;
 
     writeJsonFile($lbplogdir, "dailyforecast", $dfcEnvelope);
     LOGOK "Merged pollen into dailyforecast.json";

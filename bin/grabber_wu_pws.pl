@@ -74,8 +74,10 @@ my %logOptions = (
 
 # Commandline options
 my $verbose = '';
+my $cached = '';    # add the values of the last API response again, without an API call
 
 GetOptions ('verbose' => \$verbose,
+            'cached' => \$cached,
             'interval=i' => \$refresh,
             'quiet'   => sub { $verbose = 0 });
 
@@ -97,8 +99,18 @@ LOGDEB "Using timezone: $timezone, current local system time is " . _epochToIso(
 my $apikey = $pcfg->param("WUNDERGROUND.APIKEY") // '';
 $apikey = '' if ref $apikey;
 my $resCurrent;
+my $fetchedAt = time();
 
-if ($apikey ne '') {
+if ($cached) {
+    # same limit as for outdated data: 3x the interval
+    my $interval = $pcfg->param("SERVER.CRON_LOCAL") || $pcfg->param("SERVER.CRON") || 60;
+    ($resCurrent, $fetchedAt) = loadResponse($lbplogdir, "wunderground_response", $stationid, 3 * $interval);
+    if (!$resCurrent) {
+        LOGINF "No recent data of the station to add again. Quitting.";
+        exit 0;
+    }
+    LOGINF "Adding the station data of the last API call again.";
+} elsif ($apikey ne '') {
     LOGINF "Using cached API key from config.";
     $resCurrent = fetchCurrent($apikey, 1);
     if (!defined $resCurrent) {
@@ -144,6 +156,8 @@ sub fetchCurrent {
     }
     return $res;
 }
+
+saveResponse($lbplogdir, "wunderground_response", $stationid, $resCurrent) unless $cached;
 
 # read JSON file for current conditions get basic weather data
 my $weatherKey = "current";
@@ -241,7 +255,7 @@ $cur->{precipitation} = \%precipitation;
 my $stationID = getValue($resCurrent, 'observations', 0, 'stationID');                             # station ID from WU data, e.g. ISCHLESW69
 my $obsTimeLocal = getValue($resCurrent, 'observations', 0, 'obsTimeLocal');                       # observation time in local time, e.g. 2026-03-16 00:44:29
 
-my $generatedAt = _epochToIso(time(), $timezone);
+my $generatedAt = _epochToIso($fetchedAt, $timezone);
 $envelope->{$grabberKey} = {
     filename        => "$lbplogdir/$weatherKey.json",
     generatedAt     => $generatedAt,
@@ -258,7 +272,7 @@ if ($refresh < $envelope->{refresh}) {
     LOGINF "Reducing refresh interval for $weatherKey weather data from $envelope->{refresh} to $refresh minutes.";
     $envelope->{refresh} = $refresh;
 }
-$envelope->{generatedAt} = $generatedAt;
+$envelope->{generatedAt} = $generatedAt unless $cached;
 
 # Write JSON back to file
 writeJsonFile($lbplogdir, $weatherKey, $envelope);

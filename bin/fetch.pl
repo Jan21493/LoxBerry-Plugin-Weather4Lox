@@ -226,6 +226,10 @@ if( !$cronjob || ( $cronjob && $airquality) ) {
         LOGINF "Starting Grabber grabber_openmeteo_airquality.pl $verbose_opt --interval $interval";
         run_grabber("$lbpbindir/grabber_openmeteo_airquality.pl $verbose_opt --interval $interval", "grabber_openmeteo_airquality.pl");
     }
+} elsif ( ($default || $alternate) && $pcfg->param("SERVER.OPENMETEOAIRQUALITYGRABBER") ) {
+    # The weather service has just rewritten its files. Add the values of the last call again.
+    LOGINF "Starting Grabber grabber_openmeteo_airquality.pl $verbose_opt --cached";
+    run_grabber("$lbpbindir/grabber_openmeteo_airquality.pl $verbose_opt --cached", "grabber_openmeteo_airquality.pl");
 }
 
 # execute when fetch.pl is called directly or with cronjob and local flag
@@ -239,6 +243,10 @@ if( !$cronjob || ( $cronjob && $local ) ) {
         LOGINF "Starting Grabber grabber_wu_pws.pl $verbose_opt --interval $interval";
         run_grabber("$lbpbindir/grabber_wu_pws.pl $verbose_opt --interval $interval", "grabber_wu_pws.pl");
     }
+} elsif ( $default && $pcfg->param("SERVER.WUGRABBER") ) {
+    # The weather service has just rewritten current.json. Add the values of the last call again.
+    LOGINF "Starting Grabber grabber_wu_pws.pl $verbose_opt --cached";
+    run_grabber("$lbpbindir/grabber_wu_pws.pl $verbose_opt --cached", "grabber_wu_pws.pl");
 }
 
 # execute when fetch.pl is called directly or with cronjob and own flag
