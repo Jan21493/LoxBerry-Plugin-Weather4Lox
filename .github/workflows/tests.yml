@@ -21,7 +21,7 @@ jobs:
             perl libconfig-simple-perl libarchive-zip-perl libhtml-template-perl \
             libcgi-pm-perl libjson-perl libjson-xs-perl libdatetime-perl \
             libdatetime-format-iso8601-perl libwww-perl liburi-perl \
-            libfile-homedir-perl libhtml-parser-perl tzdata \
+            libfile-homedir-perl libhtml-parser-perl libdbd-sqlite3-perl tzdata \
             python3 nodejs
 
       - uses: actions/checkout@v4
