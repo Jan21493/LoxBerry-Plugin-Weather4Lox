@@ -1,7 +1,8 @@
 #!/usr/bin/perl
 # Runs show.cgi (preview of the classic themes) with stubbed LoxBerry modules
 # and a small theme. It has to show the same feels-like temperature, wind chill
-# and heat index as datatoloxone.pl sends to Loxone.
+# and heat index as datatoloxone.pl sends to Loxone. The same applies to ozone and
+# the direction of the moon.
 use strict;
 use warnings;
 use Test::More;
@@ -45,9 +46,11 @@ fixture("$dir/config/system/general.cfg", "[BASE]\nINSTALLFOLDER=$dir\nLANG=en\n
 fixture("$html/lang-en.json", '{}');
 fixture("$html/icons/color/icon_mapping.json", '{"format":"png"}');
 
-my @names = map { my $group = $_; map { "${group}_$_" } qw(tt tt_fl w_ch hi) } qw(cur hfc1 hfc2);
-fixture("$dir/templates/plugins/weather4lox/themes/en/test.main.html",
-    join('', map { "$_=<!--\$$_-->\n" } @names));
+sub theme {
+    fixture("$dir/templates/plugins/weather4lox/themes/en/test.main.html", join('', map { "$_=<!--\$$_-->\n" } @_));
+}
+theme(map { my $group = $_; map { "${group}_$_" } qw(tt tt_fl w_ch hi) } qw(cur hfc1 hfc2));
+my @days;
 
 sub show {
     my ($metric, $current, @hours) = @_;
@@ -57,7 +60,7 @@ sub show {
     my %location = (location => { timezone => 'UTC' });
     my $n = 0;
     fixture("$html/current.json", encode_json({ %location, current => { time => { epoch => $now }, %$current } }));
-    fixture("$html/dailyforecast.json", encode_json({ %location, dailyforecast => [] }));
+    fixture("$html/dailyforecast.json", encode_json({ %location, dailyforecast => \@days }));
     fixture("$html/hourlyforecast.json", encode_json({ %location,
         hourlyforecast => [map { $n++; { hour => $n, time => { epoch => $now + 3600 * $n }, %$_ } } @hours] }));
     local $ENV{HOME} = $dir;
@@ -67,7 +70,7 @@ sub show {
     my $output = `"$^X" "-I$dir/sdk" "$cgi/show.cgi" 2>"$dir/stderr"`;
     is($?, 0, 'show.cgi runs') or diag($output);
     my %values = $output =~ /^(\w+)=(.*)$/mg;
-    $values{$_} = sprintf('%.1f', $values{$_}) for grep { $values{$_} ne '' } keys %values;
+    $values{$_} = sprintf('%.1f', $values{$_}) for grep { $values{$_} =~ /^-?[\d.]+$/ } keys %values;
     return \%values;
 }
 
@@ -85,5 +88,10 @@ is_deeply(show(0, \%cold, \%hot, \%station), {
     hfc1_tt => '86.0', hfc1_tt_fl => '95.0', hfc1_w_ch => '86.0', hfc1_hi => '95.0',
     hfc2_tt => '37.4', hfc2_tt_fl => '33.8', hfc2_w_ch => '30.2', hfc2_hi => '37.9',
 }, 'Fahrenheit');
+
+theme(qw(cur_ozone cur_moon_h dfc0_ozone hfc1_ozone));
+@days = ({ day => 0, time => { epoch => time() }, airQuality => { avg => { ozone => 72 }, max => { ozone => 93 } } });
+is_deeply(show(1, { %cold, airQuality => { ozone => 61 }, moon => { direction => 'waxing' } }, { %hot, airQuality => { ozone => 54 } }),
+    { cur_ozone => '61.0', cur_moon_h => 'waxing', dfc0_ozone => '93.0', hfc1_ozone => '54.0' }, 'ozone and moon');
 
 done_testing();

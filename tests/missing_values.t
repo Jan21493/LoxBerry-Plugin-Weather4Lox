@@ -170,6 +170,13 @@ subtest '0 is a value' => sub {
     cmp_ok($sent->{mqtt}{cur_sun_r}, '>', 0, 'sunrise at midnight is a time');
 };
 
+subtest 'ozone' => sub {
+    # The daily air quality values have a mean and a maximum, see grabber_openmeteo_airquality.pl
+    my $sent = run_script(1, { airQuality => { ozone => 61 } }, [{ airQuality => { avg => { ozone => 72 }, max => { ozone => 93 } } }],
+        [{ airQuality => { ozone => 54 } }]);
+    is_sent($sent, cur_ozone => 61, dfc0_ozone => 93, hfc1_ozone => 54);
+};
+
 subtest 'imperial units' => sub {
     my $sent = run_script(0, { temperature => { air => 20 }, dewpoint => 0, wind => { speed => 100 }, pressure => 1000,
         precipitation => { rainToday => 25.4, rainRate => 50.8 } }, [], [{ temperature => { air => 10 } }, { temperature => { air => 20 } }]);

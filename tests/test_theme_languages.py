@@ -28,7 +28,7 @@ function run() {
         command = ["osascript", "-l", "JavaScript"]
     else:
         raise unittest.SkipTest("JavaScript tests require Node.js or macOS JavaScript for Automation")
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".js") as script:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".js") as script:
         script.write(driver)
         script.flush()
         result = subprocess.run(command + [script.name], text=True,
@@ -37,6 +37,36 @@ function run() {
 
 
 class ThemeLanguagesTest(unittest.TestCase):
+    def test_daily_details_show_the_wind_direction(self):
+        # Runs the lines of the themes that read and show the mean wind of a day
+        cases = []
+        for path in sorted(HTML.glob("*.theme.html")):
+            source = path.read_text(encoding="utf-8")
+            read = re.search(r"windDir: (d\.wind && .*),\n", source)
+            if not read:
+                continue
+            show = re.search(r"if \(d\.wind != null\) detailHtml \+= dailyDetail\('wind'.*\n", source).group(0)
+            label = re.search(r"function getWindDirLabel\(.*?\n}\n", source, re.S).group(0)
+            cases.append({"name": path.name, "read": read.group(1), "show": show, "label": label})
+        self.assertEqual(len(cases), 5)
+        german = json.loads((HTML / "lang-de.json").read_text(encoding="utf-8"))
+        driver = "var cases = " + json.dumps(cases) + ", liveData = { lang: " + json.dumps(german) + " };" + """
+function runTests() {
+  cases.forEach(function(theme) {
+    var details = new Function('liveData', 'avg', theme.label + 'var d = { wind: { avg: avg } }, detailHtml = "";' +
+      'function dailyDetail(id, name, icon, color, text) { return text; }' +
+      'd = { wind: d.wind.avg.speed, windDir: ' + theme.read + ' };' + theme.show + 'return detailHtml;');
+    [[{ speed: 12, direction: 230 }, '12 km/h Süd-West'], [{ speed: 12, direction: 0 }, '12 km/h Nord'],
+     [{ speed: 12, direction: null }, '12 km/h'], [{ speed: 12 }, '12 km/h']].forEach(function(check) {
+      var text = details(liveData, check[0]);
+      if (text !== check[1]) throw new Error(theme.name + ': "' + text + '" instead of "' + check[1] + '"');
+    });
+  });
+  return Promise.resolve(cases.length);
+}
+"""
+        self.assertEqual(run_javascript(driver), 5)
+
     def test_native_language_names_are_first(self):
         names = {
             "cs": "Čeština", "de": "Deutsch", "en": "English",

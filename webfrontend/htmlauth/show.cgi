@@ -228,10 +228,10 @@ ${"cur_we_des"} = encode_utf8($lang_data->{weather_descriptions}{$cur->{weatherC
 ${"cur_moon_p"} = $cur->{moon}{percent};
 ${"cur_moon_a"} = $cur->{moon}{age};
 ${"cur_moon_ph"} = $cur->{moon}{phase};
-${"cur_moon_h"} = $cur->{moon}{hemisphere};
+${"cur_moon_h"} = $cur->{moon}{direction};
 ${"cur_sun_r"} = $curDate_LoxoneEpoch + timeToSec($cur->{sunrise});
 ${"cur_sun_s"} = $curDate_LoxoneEpoch + timeToSec($cur->{sunset});
-${"cur_ozone"} = $cur->{ozone};
+${"cur_ozone"} = $cur->{airQuality}{ozone};
 ${"cur_sky"} = $cur->{cloudCover};
 
 # special handling for sunrise and sunset: send as loxone epoch time to Loxone for easier processing,
@@ -333,7 +333,7 @@ if ($dfc) {
         ${"dfc${per}_hu_l"} = $dfcEntry->{humidity}{min};
         ${"dfc${per}_we_code"} = $dfcEntry->{weatherCode}{loxone};
         ${"dfc${per}_we_des"} = encode_utf8($lang_data->{weather_descriptions}{$dfcEntry->{weatherCode}{weather4lox}} // '-');
-        ${"dfc${per}_ozone"} = $dfcEntry->{ozone};
+        ${"dfc${per}_ozone"} = $dfcEntry->{airQuality}{max}{ozone};
         ${"dfc${per}_moon_p"} = $dfcEntry->{moon}{percent};
         ${"dfc${per}_dp"} = !$metric ? $dfcEntry->{dewpoint}*1.8+32 : $dfcEntry->{dewpoint};
         ${"dfc${per}_pr"} = !$metric ? $dfcEntry->{pressure}*0.0295301 : $dfcEntry->{pressure};
@@ -410,7 +410,7 @@ if ($hfc) {
         ${"hfc${per}_hu"} = $hfcEntry->{humidity};
         ${"hfc${per}_we_code"} = $hfcEntry->{weatherCode}{loxone};
         ${"hfc${per}_we_des"} = encode_utf8($lang_data->{weather_descriptions}{$hfcEntry->{weatherCode}{weather4lox}} // '-');
-        ${"hfc${per}_ozone"} = $hfcEntry->{ozone};
+        ${"hfc${per}_ozone"} = $hfcEntry->{airQuality}{ozone};
         ${"hfc${per}_moon_p"} = $hfcEntry->{moon}{percent};
         ${"hfc${per}_dp"} = !$metric ? $hfcEntry->{dewpoint}*1.8+32 : $hfcEntry->{dewpoint};
         ${"hfc${per}_pr"} = !$metric ? $hfcEntry->{pressure}*0.0295301 : $hfcEntry->{pressure};

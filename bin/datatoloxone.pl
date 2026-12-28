@@ -410,7 +410,7 @@ foreach my $dfcEntry (@$dfc) {
     sendToLox($toMS, $doLog, w4l_to_oldW4lCode($dfcEntry->{weatherCode}{weather4lox}), "dfc${per}", "we_code");
     sendToLox($toMS, $doLog, $dfcEntry->{weatherCode}{loxone}, "dfc${per}", "we_code_lox");
     sendToLox($toMS, $doLog, $langData->{weather_descriptions}{$dfcEntry->{weatherCode}{weather4lox}} // '-', "dfc${per}", "we_des");
-    sendToLox($toMS, $doLog, $dfcEntry->{airQuality}{ozone}, "dfc${per}", "ozone");
+    sendToLox($toMS, $doLog, $dfcEntry->{airQuality}{max}{ozone}, "dfc${per}", "ozone");    # highest hourly value of the day
     sendToLox($toMS, $doLog, $dfcEntry->{moon}{percent}, "dfc${per}", "moon_p");
     sendToLox($toMS, $doLog, localUnit($dfcEntry->{dewpoint}, C_TO_F_FACTOR, C_TO_F_OFFSET), "dfc${per}", "dp");
     sendToLox($toMS, $doLog, localUnit($dfcEntry->{pressure}, HPA_TO_INHG), "dfc${per}", "pr");
