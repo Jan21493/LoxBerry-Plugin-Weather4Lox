@@ -106,6 +106,7 @@ sub run {
 }
 
 %change = (
+    0  => { precipitation => 0.7, condition => 'rain' },     # 23:00-24:00 of the previous day
     3  => { precipitation => 0.4, condition => 'rain' },
     12 => { precipitation => 1.2, condition => 'rain', precipitation_probability => 80, wind_gust_speed => 55, solar => 0.3 },
     13 => { precipitation => 0, condition => 'rain' },
@@ -135,6 +136,7 @@ subtest 'with current weather' => sub {
     is($cur->{humidity}, 76, 'current: humidity');
     is($cur->{solarRadiation}, 300, 'current: solar radiation of the last 10 minutes in W/m2');
     is($cur->{precipitation}{rainToday}, 0.4, 'current: rain of today');
+    is($cur->{precipitation}{rainBeforeMidnight}, 0.7, 'current: rain of the hour before midnight');
     is($cur->{precipitation}{type}, 'none', 'current: precipitation type');
     is($cur->{weatherCode}{description}, 'Sonnig', 'current: description in the selected language');
     like($cur->{sunrise}, qr/^0(?:4:5|5:0)\d$/, 'current: sunrise');
@@ -190,6 +192,17 @@ subtest 'no current weather outside Germany' => sub {
     is($cur->{solarRadiation}, 200, 'solar radiation');
     is($cur->{weatherCode}{weather4lox}, 'overcast_rain_1', 'symbol');
     ok(@$days && @$hours, 'forecasts are written as well');
+};
+
+subtest 'shortly after midnight' => sub {
+    $now = $midnight + 300;
+    my ($out, $cur) = run({ timestamp => iso($midnight - 1800), source_id => 1, temperature => 5, condition => 'dry', icon => 'clear-night' });
+    is($cur->{precipitation}{rainToday}, 0, 'rain of today');
+    is($cur->{precipitation}{rainBeforeMidnight}, undef, 'the hour before midnight is not complete yet');
+    $now = $midnight + 2100;
+    ($out, $cur) = run({ timestamp => iso($midnight), source_id => 1, temperature => 5, condition => 'dry', icon => 'clear-night' });
+    is($cur->{precipitation}{rainToday}, 0, 'rain of today without the hour before midnight');
+    is($cur->{precipitation}{rainBeforeMidnight}, 0.7, 'the hour before midnight');
 };
 
 done_testing();

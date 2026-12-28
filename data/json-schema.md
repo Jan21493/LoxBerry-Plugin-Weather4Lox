@@ -167,6 +167,7 @@ Added by `grabber_openmeteo_airquality.pl`. Values are levels 0-7 (converted fro
 | `rain1hr`     | number\|null | mm   | Precipitation in the last 60 minutes     |
 | `rainRate`    | number\|null | mm/h | Precipitation rate, extrapolated from the current rain. Only from own and nearby stations |
 | `rainToday`   | number\|null | mm   | Total precipitation today                |
+| `rainBeforeMidnight` | number\|null | mm | Precipitation from 23:00 to 24:00 of the previous day. Only from Bright Sky: this hour is complete after midnight and never part of `rainToday` |
 | `snow1hr`     | number\|null | cm   | Snow in the last hour                    |
 | `snowToday`   | number\|null | cm   | Total snow today                         |
 | `type`        | string       | --   | Precipitation type: `"none"`, `"rain"`, `"snow"`, `"mixed"` |

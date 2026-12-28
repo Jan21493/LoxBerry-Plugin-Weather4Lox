@@ -455,12 +455,15 @@ if ( $current ) {
 
     # precipitation today (past hours of today) from hourly data
     $precipitation{rainToday} = 0;                                                                 # cur_prec_today
+    $precipitation{rainBeforeMidnight} = undef;                                                    # 23:00-24:00 of yesterday, complete after midnight only
     $precipitation{snowToday} = undef;                                                             # cur_snow_today, not available from Bright Sky
     for my $rec (@records) {
         next if $rec->{_epoch} > $currentEpoch;
         # values of a record cover the preceding hour, so 00:00 belongs to the previous day
         if (_epochToIsoDate($rec->{_epoch} - 1, $timezone) eq $today) {
             $precipitation{rainToday} += getFormatted('%.1f', $rec, 'precipitation') // 0;
+        } elsif ($rec->{_date} eq $today) {
+            $precipitation{rainBeforeMidnight} = getFormatted('%.1f', $rec, 'precipitation');
         }
     }
     $precipitation{rainToday} = sprintf("%.1f", $precipitation{rainToday}) + 0;
