@@ -195,7 +195,11 @@ if (defined $solarRadiation && $solarRadiation != -9999) {
 my $weatherCode = loxVal("${prefix}_cur_we_code", '%.0f');
 if (defined $weatherCode && $weatherCode != -9999) {
 	LOGDEB "Adding/overwriting weatherCode with $weatherCode.";
-	$cur->{weatherCode}{weather4lox} = oldW4lCode_to_w4l($weatherCode);    # cur_we_code - weather code
+	my $w4lCode = oldW4lCode_to_w4l($weatherCode);
+	# Replace all codes of the weather service, otherwise they contradict each other
+	$cur->{weatherCode}{weather4lox} = $w4lCode;                            # cur_we_code     - weather code
+	$cur->{weatherCode}{loxone}      = oldW4lCode_to_lox($weatherCode);     # cur_we_code_lox - Loxone code
+	$cur->{weatherCode}{metar}       = getMetarCode($w4lCode);
 }
 
 # Add grabber metadata

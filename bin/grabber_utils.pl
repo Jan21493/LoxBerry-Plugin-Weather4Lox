@@ -1211,6 +1211,48 @@ sub oldW4lCode_to_w4l {
 }
 
 ##########################################################################
+# Convert old-style weather4lox (we_code) weather code to the Loxone weather code.
+#
+# Only used with Loxone MS grabber, together with oldW4lCode_to_w4l(). The Loxone
+# codes match those the other grabbers use for the same Weather4Lox code.
+#
+# Parameter:
+#   oldW4lCode: old-style weather_code, e.g. 2
+# Returns:
+#   Loxone weather code, e.g. 2 (see %loxToEmu in datatoloxone.pl)
+
+my %OLDW4LCODE_TO_LOX = (
+    1  => 1,                          # clear, sunny
+    2  => 2,                          # mostly sunny
+    3  => 3,                          # partly sunny
+    4  => 4,                          # cloudy, overcast
+    5  => 7,                          # hazy -> high fog
+    6  => 6,                          # fog
+    10 => 16,                         # chance of showers -> light rain shower
+    11 => 17,                         # showers -> heavy rain shower
+    12 => 16,                         # chance of rain -> light rain shower
+    13 => 11,                         # rain
+    14 => 18,                         # chance of thunderstorms -> thunderstorm
+    15 => 18,                         # thunderstorms
+    16 => 24,                         # flurry -> heavy snow shower
+    18 => 23,                         # chance of flurries -> light snow shower
+    19 => 26,                         # sleet
+    20 => 20,                         # chance of snow -> light snow
+    21 => 21,                         # snow
+    22 => 5,                          # windy -> overcast (no better match)
+    28 => 14,                         # light freezing rain
+    29 => 15,                         # freezing rain
+);
+
+sub oldW4lCode_to_lox {
+    my ($oldW4lCode) = @_;
+    return $oldW4lCode unless defined $oldW4lCode;
+
+    # Fallback 5 for 'no_data', like the other grabbers
+    return $OLDW4LCODE_TO_LOX{ $oldW4lCode } // 5;
+}
+
+##########################################################################
 # Generalized JSON file writer for any weather type (current, daily, hourly).
 # Parameter:
 #   filepath:           directory for file
