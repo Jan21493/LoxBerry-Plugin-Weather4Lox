@@ -45,7 +45,7 @@ main::writeJsonFile($dir, 'daily', { d => [ @nonAscii ] });
 is_deeply(JSON::PP->new->utf8->decode(read_raw("$dir/daily.json"))->{d}, \@nonAscii, 'Czech descriptions survive');
 
 # The grabbers pass the descriptions on unchanged
-for my $g (qw(openmeteo wetteronline wttrin)) {
+for my $g (qw(openmeteo brightsky wetteronline wttrin)) {
     my $src = read_raw("$FindBin::Bin/../bin/grabber_$g.pl");
     unlike($src, qr/encode_utf8\(\s*\$langData->\{weather_descriptions\}/,
            "grabber_$g.pl does not encode descriptions before writeJsonFile");

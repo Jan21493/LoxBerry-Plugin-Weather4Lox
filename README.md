@@ -28,8 +28,9 @@ from the general settings and covers Germany and neighbouring regions.
 - Daily values (up to 10 days) are aggregated from the hourly forecast.
 - Feels-like temperature, sunrise/sunset and weather symbols are calculated by
   the grabber.
-- UV index, snow height, ozone and moonrise/moonset are not available. Weather
-  descriptions are the raw condition values, e.g. `rain` or `dry`.
+- UV index, snow height, ozone and moonrise/moonset are not available.
+- Bright Sky has no current weather for most places outside Germany. The values
+  of the last full hour are used there.
 - Weather observations of past days are not supported.
 
 ## Configuration import and export

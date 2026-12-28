@@ -176,6 +176,7 @@ Where the values come from:
 | Source | `rain1hr` | `rainRate` | `rainToday` |
 |---|---|---|---|
 | Open-Meteo | last full hour | -- | full hours of today |
+| Bright Sky | last 60 minutes | -- | full hours of today |
 | OpenWeather | last hour | -- | -- |
 | Visual Crossing | current hour | -- | past hours of today |
 | Weatherflow | -- | -- | today up to now |

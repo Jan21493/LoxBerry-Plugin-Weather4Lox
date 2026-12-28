@@ -30,6 +30,7 @@ use LoxBerry::System;
 use LoxBerry::Log;
 use LWP::UserAgent;
 use JSON::PP;
+use JSON::XS ();
 use File::Copy;
 use Getopt::Long;
 use Time::Piece;
@@ -50,6 +51,7 @@ my $pcfg         = new Config::Simple("$lbpconfigdir/weather4lox.cfg");
 my $url          = "https://api.brightsky.dev";
 my $lat          = $pcfg->param("SERVER.COORDLAT");
 my $lon          = $pcfg->param("SERVER.COORDLONG");
+my $lang         = $pcfg->param("SERVER.LANG") || 'en';
 my $city         = $pcfg->param("SERVER.CITY");
 my $country      = $pcfg->param("SERVER.COUNTRY");
 my $maskKeys     = $pcfg->param("SERVER.MASKKEYS");
@@ -59,9 +61,6 @@ my $grabberKey   = "brightsky";
 my $grabberLabel = "Bright Sky";
 my $grabberFile  = "grabber_brightsky.pl";
 my $refresh      = $pcfg->param("SERVER.CRON") // 60;
-
-# Read language phrases
-my %L = LoxBerry::System::readlanguage("language.ini");
 
 # Create a logging object
 my %logOptions = (
@@ -100,6 +99,13 @@ requireOrLogdie('Astro::MoonPhase');
 my $timezone = _systemTimezone();
 LOGDEB "Using timezone: $timezone, current local system time is " . localtime->datetime;
 
+# Weather descriptions in the selected language. These are character strings, writeJsonFile() encodes them to UTF-8.
+my $jsonDecoder = JSON::XS->new->utf8->boolean_values(JSON::PP::false, JSON::PP::true);
+my $langData = readJsonFile("$lbhomedir/webfrontend/html/plugins/$lbpplugindir", "lang-$lang", $jsonDecoder)
+            // readJsonFile("$lbhomedir/webfrontend/html/plugins/$lbpplugindir", "lang-en", $jsonDecoder)
+            // {};
+my %descriptions = %{ $langData->{weather_descriptions} // {} };
+
 # Number of days (including today) requested for the forecast, Bright Sky provides up to 10 days
 my $forecastDays = 10;
 
@@ -125,6 +131,10 @@ sub bs_to_lox {
 
     $condition = 'dry' unless defined $condition && $condition ne '';
 
+    # The forecast reports rain, sleet and snow for many hours with 0.0 mm (small probability only): show the sky.
+    # For current weather the condition is an observation and is kept.
+    $condition = 'dry' if !$isCurrent && $condition =~ /^(?:rain|sleet|snow)$/ && defined $precip && $precip <= 0;
+
     # intensity 1 = light, 2 = moderate, 3 = heavy (DWD classes: < 2.5 mm/h, < 7.6 mm/h, above)
     my $intensity = 2;
     if (defined $precip) {
@@ -136,13 +146,13 @@ sub bs_to_lox {
 
     my %loxRain  = (1 => 10, 2 => 11, 3 => 12);
     my %loxSnow  = (1 => 20, 2 => 21, 3 => 22);
-    my %loxSleet = (1 => 25, 2 => 25, 3 => 26);
+    my %loxSleet = (1 => 25, 2 => 26, 3 => 27);
 
     return ($loxRain{$intensity},  "${sky}_rain_$intensity")  if $condition eq 'rain';
     return ($loxSnow{$intensity},  "${sky}_snow_$intensity")  if $condition eq 'snow';
     return ($loxSleet{$intensity}, "${sky}_sleet_$intensity") if $condition eq 'sleet';
-    return (18, "overcast_thunderstorm_$intensity")           if $condition eq 'thunderstorm';
-    return (17, "overcast_hail")                              if $condition eq 'hail';
+    return ($intensity < 3 ? 18 : 19, "overcast_thunderstorm_$intensity") if $condition eq 'thunderstorm';
+    return (17, $intensity < 3 ? "overcast_hail_1" : "overcast_hail_2")   if $condition eq 'hail';
     return (6,  "fog")                                        if $condition eq 'fog';
 
     # dry: five grades of cloudiness
@@ -217,38 +227,39 @@ sub firstValue {
     return undef;
 }
 
-# Feels-like temperature: wind chill (Environment Canada) up to 10 °C, heat index (Rothfusz) from 27 °C, otherwise air temperature
-# Returns (feelsLike, windChill, heatIndex)
-sub feelsLike {
-    my ($t, $rh, $windKmh) = @_;
-    return (undef, undef, undef) unless defined $t;
-
-    if ($t <= 10 && defined $windKmh && $windKmh > 4.8) {
-        my $v  = $windKmh ** 0.16;
-        my $wc = 13.12 + 0.6215 * $t - 11.37 * $v + 0.3965 * $t * $v;
-        $wc = sprintf("%.1f", $wc) + 0;
-        return ($wc, $wc, undef);
-    }
-    if ($t >= 27 && defined $rh && $rh >= 40) {
-        my $f  = $t * 9 / 5 + 32;
-        my $hi = -42.379 + 2.04901523 * $f + 10.14333127 * $rh - 0.22475541 * $f * $rh - 0.00683783 * $f * $f
-                 - 0.05481717 * $rh * $rh + 0.00122874 * $f * $f * $rh + 0.00085282 * $f * $rh * $rh - 0.00000199 * $f * $f * $rh * $rh;
-        $hi = sprintf("%.1f", ($hi - 32) * 5 / 9) + 0;
-        $hi = $t if $hi < $t;
-        return ($hi, undef, $hi);
-    }
-    return ($t + 0, undef, undef);
+# Relative humidity in percent, calculated from air temperature and dew point (Magnus formula) if it is missing.
+# The DWD forecast (MOSMIX) only delivers the dew point.
+sub humidity {
+    my ($rec) = @_;
+    my $humidity = getValue($rec, 'relative_humidity');
+    return $humidity if defined $humidity;
+    my ($t, $td) = (getValue($rec, 'temperature'), getValue($rec, 'dew_point'));
+    return undef unless defined $t && defined $td;
+    $humidity = 100 * exp(17.62 * $td / (243.12 + $td) - 17.62 * $t / (243.12 + $t));
+    return $humidity > 100 ? 100 : $humidity;
 }
 
-# Precipitation type for the JSON, only for precipitation conditions
+# Feels-like temperature is not provided by Bright Sky: wind chill, heat index or air temperature, see feelsLike() in
+# grabber_utils.pl. windChill and heatIndex stay empty in the JSON, datatoloxone.pl calculates them.
+sub apparentTemperature {
+    my ($air, $humidity, $windSpeed) = @_;
+    return feelsLike({ temperature => { air => $air }, humidity => $humidity, wind => { speed => $windSpeed } });
+}
+
+# Precipitation type as in data/json-schema.md: none, rain, snow or mixed
 sub precipType {
-    my ($condition) = @_;
-    return (defined $condition && $condition =~ /^(?:rain|snow|sleet|hail)$/) ? $condition : undef;
+    my ($condition, $precip) = @_;
+    return 'none' unless defined $condition && defined $precip && $precip > 0;
+    return 'snow'  if $condition eq 'snow';
+    return 'mixed' if $condition =~ /^(?:sleet|hail)$/;
+    return 'rain';
 }
 
-sub average {
-    my @v = grep { defined } @_;
-    return @v ? sum(@v) / scalar(@v) : undef;
+# Description of a Weather4Lox code in the selected language
+sub description {
+    my ($w4lCode, $isNight) = @_;
+    my $key = $w4lCode eq 'clear' ? ($isNight ? 'clear_night' : 'clear_day') : $w4lCode;
+    return $descriptions{$key} // $w4lCode;
 }
 
 sub sum {
@@ -300,6 +311,7 @@ if ($current) {
     $currentResults = apiCall(
         url => "$url/current_weather?$position",
         maskkeys => $maskKeys,
+        failok => 1,
         info => "for location $lat,$lon (current weather)",
     );
 }
@@ -322,9 +334,24 @@ for my $rec ( @{ $weatherResults->{weather} // [] } ) {
     push @records, $rec;
 }
 @records = sort { $a->{_epoch} <=> $b->{_epoch} } @records;
-if (!@records && !$currentResults) {
+if (!@records) {
     LOGCRIT "Bright Sky did not return any weather data for location $lat,$lon.";
     exit 2;
+}
+
+# Current weather is only available near the stations of DWD, i.e. not in most places outside Germany (HTTP status 404).
+# The hourly data is available there as well, so use the last hour.
+if ($current && !$currentResults) {
+    my ($last) = grep { $_->{_epoch} <= $nowEpoch } reverse @records;
+    if (!$last) {
+        LOGCRIT "Bright Sky did not return any current weather data for location $lat,$lon.";
+        exit 2;
+    }
+    LOGINF "No current weather for this location, using the hourly data of $last->{timestamp}.";
+    my %cur = map { $_ => $last->{$_} } qw(timestamp source_id cloud_cover condition dew_point icon pressure_msl
+                                           relative_humidity temperature visibility);
+    $cur{"${_}_60"} = $last->{$_} for qw(precipitation solar wind_direction wind_speed wind_gust_speed);
+    $currentResults = { weather => \%cur };
 }
 
 # Find the DWD station (or MOSMIX grid point) providing the data
@@ -405,10 +432,12 @@ if ( $current ) {
     $wind{gust}      = defined $windGust ? sprintf("%.1f", $windGust) + 0 : undef;                 # cur_w_gu    - gust speed in km/h
 
     # temperature, feels like is not provided by Bright Sky and calculated
-    my $humidity = getValue($cur, 'relative_humidity');
+    my $humidity = humidity($cur);
     my %temperature;
     $temperature{air} = getFormatted('%.1f', $cur, 'temperature');                                 # cur_tt      - air temperature in °C
-    ($temperature{feelsLike}, $temperature{windChill}, $temperature{heatIndex}) = feelsLike($temperature{air}, $humidity, $windSpeed);   # cur_tt_fl, cur_w_ch, cur_hi
+    $temperature{feelsLike} = apparentTemperature($temperature{air}, $humidity, $wind{speed});     # cur_tt_fl
+    $temperature{windChill} = undef;                                                               # cur_w_ch
+    $temperature{heatIndex} = undef;                                                               # cur_hi
 
     # precipitation
     my $rain1hr = getValue($cur, 'precipitation_60');
@@ -416,22 +445,27 @@ if ( $current ) {
     my %precipitation;
     $precipitation{rain1hr}     = defined $rain1hr ? sprintf("%.1f", $rain1hr) + 0 : undef;       # cur_prec_1h, 1-hour precipitation in mm
     $precipitation{probability} = undef;                                                           # cur_pop, not available for current weather
-    $precipitation{type}        = (defined $rain1hr && $rain1hr > 0) ? precipType($condition) : undef;
+    $precipitation{type}        = precipType($condition, $rain1hr);
     $precipitation{snow1hr}     = undef;                                                           # cur_snow_1h, not available from Bright Sky
 
-    # precipitation today (past hours of today) and solar radiation of the last hour from hourly data
+    # solar radiation: kWh/m² during the last 10, 30 or 60 minutes => average in W/m²
+    my $solarRadiation = getFormattedMultiplied('%.1f', 6000, $cur, 'solar_10')
+                      // getFormattedMultiplied('%.1f', 2000, $cur, 'solar_30')
+                      // getFormattedMultiplied('%.1f', 1000, $cur, 'solar_60');
+
+    # precipitation today (past hours of today) from hourly data
     $precipitation{rainToday} = 0;                                                                 # cur_prec_today
     $precipitation{snowToday} = undef;                                                             # cur_snow_today, not available from Bright Sky
-    my $solarRadiation;
     for my $rec (@records) {
         next if $rec->{_epoch} > $currentEpoch;
         # values of a record cover the preceding hour, so 00:00 belongs to the previous day
         if (_epochToIsoDate($rec->{_epoch} - 1, $timezone) eq $today) {
             $precipitation{rainToday} += getFormatted('%.1f', $rec, 'precipitation') // 0;
         }
-        $solarRadiation = getFormattedMultiplied('%.1f', 1000, $rec, 'solar') if defined getValue($rec, 'solar');   # kWh/m² per hour = 1000 W/m² average
     }
     $precipitation{rainToday} = sprintf("%.1f", $precipitation{rainToday}) + 0;
+
+    my $isNight = isNighttime($currentEpoch, $sunriseEpoch, $sunsetEpoch, getValue($cur, 'icon'));
 
     # weather codes
     my $cloudCover = getFormatted('%.0f', $cur, 'cloud_cover');
@@ -439,7 +473,7 @@ if ( $current ) {
     my ($loxoneCode, $w4lCode) = bs_to_lox($condition, $cloudCover, $rain1hr, getValue($cur, 'icon'), 1);
     $weatherCode{loxone}      = $loxoneCode;                                                       # cur_code
     $weatherCode{weather4lox} = $w4lCode;                                                          # cur_icon
-    $weatherCode{description} = $condition;                                                        # cur_des, Bright Sky provides no text
+    $weatherCode{description} = description($w4lCode, $isNight);                                   # cur_des
     $weatherCode{image}       = getValue($cur, 'icon');                                            # future use, e.g. as background image
     $weatherCode{metar}       = getMetarCode($w4lCode);                                            # future use, e.g. scientific theme
 
@@ -451,19 +485,19 @@ if ( $current ) {
         sunrise        => defined $sunriseEpoch ? getTimeFromEpochFormatted('%H:%M', $timezone, { t => $sunriseEpoch }, 't') : undef,   # cur_sun_r
         sunset         => defined $sunsetEpoch  ? getTimeFromEpochFormatted('%H:%M', $timezone, { t => $sunsetEpoch },  't') : undef,   # cur_sun_s
         temperature    => \%temperature,
-        humidity       => getFormatted('%.0f', $cur, 'relative_humidity'),                         # cur_hu, in percentage
+        humidity       => getFormatted('%.0f', { h => $humidity }, 'h'),                           # cur_hu, in percentage
         wind           => \%wind,
         pressure       => getFormatted('%.0f', $cur, 'pressure_msl'),                              # cur_pr, air pressure in hPa
         dewpoint       => getFormatted('%.1f', $cur, 'dew_point'),                                 # cur_dp, dew point in °C
         visibility     => $visibility,                                                             # cur_vis, visibility in km
-        solarRadiation => $solarRadiation,                                                         # cur_sr, solar radiation in W/m² (average of the last full hour)
+        solarRadiation => $solarRadiation,                                                         # cur_sr, solar radiation in W/m²
         uvIndex        => undef,                                                                   # cur_uvi, not available from Bright Sky
         precipitation  => \%precipitation,
         weatherCode    => \%weatherCode,
                                                                                                    # cur_oz, ozone in DU, not available from Bright Sky
         cloudCover     => $cloudCover,                                                             # cloud cover in percentage
         moon           => moonData(undef, 2),
-        isNight        => isNighttime($currentEpoch, $sunriseEpoch, $sunsetEpoch, getValue($cur, 'icon')),   # to use day or night icon for icon sets that have this feature
+        isNight        => $isNight,                                                                # to use day or night icon for icon sets that have this feature
     );
 
     # Build envelope and write JSON to file
@@ -526,11 +560,11 @@ if ( $daily ) {
         my ($sunriseEpoch, $sunsetEpoch) = sunTimes($date, $lat, $lon);
 
         my @temp     = grep { defined } map { getValue($_, 'temperature') } @hours;
-        my @humidity = grep { defined } map { getValue($_, 'relative_humidity') } @hours;
-        my @speed    = map { getValue($_, 'wind_speed') } @hours;
-        my @gust     = grep { defined } map { getValue($_, 'wind_gust_speed') } @hours;
+        my @humidity = grep { defined } map { humidity($_) } @hours;
+        my @speed    = grep { defined } map { getValue($_, 'wind_speed') } @hours;
         my @cloud    = grep { defined } map { getValue($_, 'cloud_cover') } @hours;
         my @sumHours = @{ $sumHoursOfDay{$date} // [] };
+        my @gust     = grep { defined } map { getValue($_, 'wind_gust_speed') } @sumHours;
         my @precip   = map { getValue($_, 'precipitation') // 0 } @sumHours;
         my @prob     = grep { defined } map { getValue($_, 'precipitation_probability') } @sumHours;
 
@@ -539,12 +573,12 @@ if ( $daily ) {
         my ($hourMin) = sort { (getValue($a, 'temperature') //  999) <=> (getValue($b, 'temperature') //  999) } @hours;
         my %tempMax;
         $tempMax{air} = @temp ? sprintf("%.1f", (sort { $b <=> $a } @temp)[0]) + 0 : undef;        # dfc<X>_tt_h      - daily max temperature (°C)
-        ($tempMax{feelsLike}, undef, $tempMax{heatIndex}) =                                         # dfc<X>_tt_fl_h, dfc<X>_hi_h
-            feelsLike($tempMax{air}, getValue($hourMax, 'relative_humidity'), getValue($hourMax, 'wind_speed'));
+        $tempMax{feelsLike} = apparentTemperature($tempMax{air}, humidity($hourMax), getValue($hourMax, 'wind_speed'));   # dfc<X>_tt_fl_h
+        $tempMax{heatIndex} = undef;                                                                # dfc<X>_hi_h
         my %tempMin;
         $tempMin{air} = @temp ? sprintf("%.1f", (sort { $a <=> $b } @temp)[0]) + 0 : undef;        # dfc<X>_tt_l      - daily min temperature (°C)
-        ($tempMin{feelsLike}, $tempMin{windChill}, undef) =                                         # dfc<X>_tt_fl_l, dfc<X>_hi_l
-            feelsLike($tempMin{air}, getValue($hourMin, 'relative_humidity'), getValue($hourMin, 'wind_speed'));
+        $tempMin{feelsLike} = apparentTemperature($tempMin{air}, humidity($hourMin), getValue($hourMin, 'wind_speed'));   # dfc<X>_tt_fl_l
+        $tempMin{windChill} = undef;                                                                # dfc<X>_w_ch_l
 
         # wind
         my ($hourWind) = sort { (getValue($b, 'wind_speed') // -1) <=> (getValue($a, 'wind_speed') // -1) } @hours;
@@ -565,14 +599,20 @@ if ( $daily ) {
         # humidity
         my %humidity;
         $humidity{avg} = @humidity ? sprintf("%.1f", mean(@humidity)) + 0 : undef;               # dfc<X>_hu_a      - average humidity
-        $humidity{max} = @humidity ? (sort { $b <=> $a } @humidity)[0] + 0 : undef;                 # dfc<X>_hu_h      - maximum humidity
-        $humidity{min} = @humidity ? (sort { $a <=> $b } @humidity)[0] + 0 : undef;                 # dfc<X>_hu_l      - minimum humidity
+        $humidity{max} = @humidity ? sprintf("%.1f", (sort { $b <=> $a } @humidity)[0]) + 0 : undef;   # dfc<X>_hu_h      - maximum humidity
+        $humidity{min} = @humidity ? sprintf("%.1f", (sort { $a <=> $b } @humidity)[0]) + 0 : undef;   # dfc<X>_hu_l      - minimum humidity
 
-        # most severe condition during the day (06:00 - 21:59) determines weather symbol
+        # most severe condition during the day (06:00 - 22:00) determines weather symbol, rain, sleet and snow only
+        # with an amount. Condition and precipitation of a record belong to the preceding hour.
         my %severity = (thunderstorm => 6, hail => 5, snow => 4, sleet => 3, rain => 2, fog => 1, dry => 0);
-        my @dayHours = grep { $_->{_hour} >= 6 && $_->{_hour} < 22 } @hours;
+        my @dayHours = grep { $_->{_hour} > 6 && $_->{_hour} <= 22 } @sumHours;
         @dayHours = @hours unless @dayHours;
-        my ($worst) = sort { ($severity{ getValue($b, 'condition') // 'dry' } // 0) <=> ($severity{ getValue($a, 'condition') // 'dry' } // 0)
+        my $severityOf = sub {
+            my $c = getValue($_[0], 'condition') // 'dry';
+            return 0 if $c =~ /^(?:rain|sleet|snow)$/ && (getValue($_[0], 'precipitation') // 1) <= 0;
+            return $severity{$c} // 0;
+        };
+        my ($worst) = sort { $severityOf->($b) <=> $severityOf->($a)
                              || (getValue($b, 'precipitation') // 0) <=> (getValue($a, 'precipitation') // 0) } @dayHours;
         my $condition  = getValue($worst, 'condition');
         my @dayCloud   = grep { defined } map { getValue($_, 'cloud_cover') } @dayHours;
@@ -585,14 +625,14 @@ if ( $daily ) {
         $precipitation{rainHigh}    = sprintf("%.1f", $precipSum) + 0;                              # dfc<X>_prec      - precipitation (mm)
         $precipitation{snowHigh}    = undef;                                                        # dfc<X>_snow      - not available from Bright Sky
         $precipitation{duration}    = scalar(grep { $_ > 0 } @precip);                              #                  - hours with precipitation
-        $precipitation{type}        = precipType($condition);                                       #                  - precipitation type
+        $precipitation{type}        = precipType($condition, getValue($worst, 'precipitation'));   #                  - precipitation type
 
         # weather codes
         my %weatherCode;
         my ($loxoneCode, $w4lCode) = bs_to_lox($condition, $cloudCover, getValue($worst, 'precipitation'), undef, 0);
         $weatherCode{loxone}      = $loxoneCode;                                                    # dfc<X>_we_code   - Loxone code
         $weatherCode{weather4lox} = $w4lCode;                                                       # dfc<X>_we_icon   - Weather4Lox icon code
-        $weatherCode{description} = $condition;                                                     # dfc<X>_we_des    - Bright Sky provides no text
+        $weatherCode{description} = description($w4lCode);                                          # dfc<X>_we_des
         $weatherCode{image}       = undef;                                                          #                  - future use, e.g. as background image
         $weatherCode{metar}       = getMetarCode($w4lCode);                                         #                  - METAR code
 
@@ -660,7 +700,13 @@ if ( $hourly ) {
 
     LOGINF "Reading hourly weather data from API response into W4L structure. Starting from current time " . _epochToIso($nowEpoch, $timezone) . " (epoch: $nowEpoch).";
 
-    for my $resHour (@records) {
+    for my $i (0 .. $#records) {
+        my $resHour = $records[$i];
+
+        # In Weather4Lox hour H means H..H+1. Precipitation, its probability, condition, gusts and solar radiation of a
+        # record belong to the PRECEDING hour, so these come from the next record. Temperature, wind, cloud cover etc.
+        # stay at H (same as grabber_openmeteo.pl). The last record only completes the hour before.
+        my $next = $records[$i + 1] // last;
 
         # Skip past hours (based on epoch time of the forecast hour and current epoch time)
         my $hourEpoch = $resHour->{_epoch};
@@ -682,8 +728,9 @@ if ( $hourly ) {
         my $windSpeed = getValue($resHour, 'wind_speed');
         my %temperature;
         $temperature{air} = getFormatted('%.1f', $resHour, 'temperature');                         # hfc<X>_tt        - air temperature (°C)
-        ($temperature{feelsLike}, $temperature{windChill}, $temperature{heatIndex}) =              # hfc<X>_tt_fl     - feels-like temperature
-            feelsLike($temperature{air}, getValue($resHour, 'relative_humidity'), $windSpeed);
+        $temperature{feelsLike} = apparentTemperature($temperature{air}, humidity($resHour), $windSpeed);   # hfc<X>_tt_fl
+        $temperature{windChill} = undef;                                                           # hfc<X>_w_ch
+        $temperature{heatIndex} = undef;                                                           # hfc<X>_hi
 
         # wind
         my %wind;
@@ -691,43 +738,44 @@ if ( $hourly ) {
         $wind{direction} = $windDir;                                                               # hfc<X>_w_dir     - wind direction (degree)
         $wind{cardinal}  = getWindDirCardinal($windDir);                                           #                  - cardinal and intercardinal directions
         $wind{speed}     = getFormatted('%.1f', $resHour, 'wind_speed');                           # hfc<X>_w_sp      - wind speed (km/h)
-        $wind{gust}      = getFormatted('%.1f', $resHour, 'wind_gust_speed');                      #                  - wind gust (km/h)
+        $wind{gust}      = getFormatted('%.1f', $next, 'wind_gust_speed');                         #                  - wind gust (km/h)
 
         # precipitation
-        my $condition = getValue($resHour, 'condition');
+        my $condition = getValue($next, 'condition');
         my %precipitation;
-        $precipitation{probability} = getFormatted('%.0f', $resHour, 'precipitation_probability'); # hfc<X>_pop       - probability of precipitation (%)
-        $precipitation{rainHigh}    = getFormatted('%.1f', $resHour, 'precipitation');             # hfc<X>_prec      - precipitation (mm)
+        $precipitation{probability} = getFormatted('%.0f', $next, 'precipitation_probability');    # hfc<X>_pop       - probability of precipitation (%)
+        $precipitation{rainHigh}    = getFormatted('%.1f', $next, 'precipitation');                # hfc<X>_prec      - precipitation (mm)
         $precipitation{snowHigh}    = undef;                                                       # hfc<X>_snow      - not available from Bright Sky
         $precipitation{duration}    = undef;
-        $precipitation{type}        = precipType($condition);                                      #                  - precipitation type
+        $precipitation{type}        = precipType($condition, getValue($next, 'precipitation'));   #                  - precipitation type
 
         # weather codes
         my $cloudCover = getFormatted('%.0f', $resHour, 'cloud_cover');
+        my $isNight    = isNighttime($hourEpoch, $sunriseEpoch, $sunsetEpoch, getValue($resHour, 'icon'));
         my %weatherCode;
-        my ($loxoneCode, $w4lCode) = bs_to_lox($condition, $cloudCover, getValue($resHour, 'precipitation'), getValue($resHour, 'icon'), 0);
+        my ($loxoneCode, $w4lCode) = bs_to_lox($condition, $cloudCover, getValue($next, 'precipitation'), getValue($resHour, 'icon'), 0);
         $weatherCode{loxone}      = $loxoneCode;                                                   # hfc<X>_we_code   - Loxone code
         $weatherCode{weather4lox} = $w4lCode;                                                      # hfc<X>_we_icon   - Weather4Lox icon code
-        $weatherCode{description} = $condition;                                                    # hfc<X>_we_des    - Bright Sky provides no text
+        $weatherCode{description} = description($w4lCode, $isNight);                               # hfc<X>_we_des
         $weatherCode{metar}       = getMetarCode($w4lCode);                                        #                  - METAR code
 
         push @hourlyData, {
             hour           => $hour,
             time           => \%time,
             temperature    => \%temperature,
-            humidity       => getFormatted('%.1f', $resHour, 'relative_humidity'),                 # hfc<X>_hu        - humidity in percentage
+            humidity       => getFormatted('%.1f', { h => humidity($resHour) }, 'h'),              # hfc<X>_hu        - humidity in percentage
             wind           => \%wind,
             pressure       => getFormatted('%.0f', $resHour, 'pressure_msl'),                      # hfc<X>_pr        - air pressure (hPa)
             dewpoint       => getFormatted('%.1f', $resHour, 'dew_point'),                         # hfc<X>_dp        - dew point (°C)
             visibility     => getFormattedMultiplied('%.2f', 0.001, $resHour, 'visibility'),       # hfc<X>_vis       - visibility (km)
-            solarRadiation => getFormattedMultiplied('%.1f', 1000, $resHour, 'solar'),             # hfc<X>_sr        - solar radiation in W/m² (average of the hour)
+            solarRadiation => getFormattedMultiplied('%.1f', 1000, $next, 'solar'),                # hfc<X>_sr        - solar radiation in W/m² (average of the hour)
             uvIndex        => undef,                                                               # hfc<X>_uvi       - not available from Bright Sky
             precipitation  => \%precipitation,
             weatherCode    => \%weatherCode,
                                                                                                    # hfc<X>_oz        - ozone in DU, not available from Bright Sky
             cloudCover     => $cloudCover,                                                         # hfc<X>_sky       - cloud/sky cover (percentage from 0 to 100)
             moon           => moonData($hourEpoch, 2),
-            isNight        => isNighttime($hourEpoch, $sunriseEpoch, $sunsetEpoch, getValue($resHour, 'icon')),   # to use day or night icon for icon sets that have this feature
+            isNight        => $isNight,                                                            # to use day or night icon for icon sets that have this feature
         };
         $hour++;
     }
