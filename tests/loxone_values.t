@@ -81,7 +81,7 @@ sub mshttp_get {
     my ($ms, @names) = @_;
     print join(' ', $ms, @names);
     my %response = map {
-        $_ => /_cur_tt$/ ? $ENV{LOX_TEST_TEMP} : /_cur_hu$/ ? 65 : undef
+        $_ => /_cur_tt$/ ? $ENV{LOX_TEST_TEMP} : /_cur_hu$/ ? 65 : /_cur_we_code$/ ? $ENV{LOX_TEST_CODE} : undef
     } @names;
     return $response{$names[0]} if @names == 1;
     return %response;
@@ -147,6 +147,40 @@ is(scalar save('form=1&loxgrabber=1&loxprefix=station&loxvalues=cur_tt'), 'cur_t
 delete $ENV{LOX_TEST_TEMP};
 is(grab(), '2 station_cur_tt', 'single request can return no data');
 is(contents($current), $previous, 'failed single request leaves current weather untouched');
+
+# The weather code of the Miniserver replaces every code of the weather service. Otherwise cur_we_code_lox and the
+# symbol in the weather emulator still show the weather of the service, e.g. rain while the sun shines.
+# [Weather4Lox code, Loxone code] pairs the grabbers of the weather services use
+my %pairs;
+for my $file (glob("$root/bin/grabber_*.pl"), "$root/bin/lib/Weather4Lox/OpenMeteo.pm") {
+    my $source = contents($file);
+    $pairs{"$2 $1"} = 1 while $source =~ /=>\s*\[\s*"?(\d+)"?\s*,\s*["'](\w+)["']/g;
+}
+my %emulator = map { $_ => 1 } contents("$root/bin/datatoloxone.pl") =~ /^my %loxToEmu = \((.*?)^\);/ms
+    ? $1 =~ /^\s*(\d+)\s*=>/mg : ();
+cmp_ok(scalar keys %emulator, '>=', 29, 'Loxone codes of the emulator found');
+
+is(scalar save('form=1&loxgrabber=1&loxprefix=station&loxvalues=cur_we_code'), 'cur_we_code', 'weather code selected');
+sub weather_code {
+    local $ENV{LOX_TEST_CODE} = $_[0];
+    fixture($current, '{"current":{"weatherCode":{"weather4lox":"service","loxone":99,"metar":"service"}},"refresh":60}');
+    grab();
+    return decode_json(contents($current))->{current}{weatherCode};
+}
+for my $old (1 .. 6, 10 .. 16, 18 .. 22, 28, 29) {
+    my $code = weather_code($old);
+    my ($w4l, $lox) = @$code{qw(weather4lox loxone)};
+    isnt($w4l, 'service', "code $old: weather code of the Miniserver is used");
+    ok($emulator{$lox}, "code $old: Loxone code $lox is known to the emulator");
+    ok($pairs{"$w4l $lox"} || $pairs{$w4l =~ s/^cloudy_/overcast_/r . " $lox"},
+        "code $old: a weather service uses Loxone code $lox for $w4l as well");
+    isnt($code->{metar}, 'service', "code $old: METAR code replaced");
+}
+my $rain = weather_code(13);
+is("$rain->{weather4lox} $rain->{loxone}", 'cloudy_rain_2 11', 'rain');
+my $unknown = weather_code(17);
+is("$unknown->{weather4lox} $unknown->{loxone}", 'no_data 5', 'code without a meaning');
+is(weather_code('-9999')->{loxone}, 99, 'no code from the Miniserver: the weather service is kept');
 
 copy("$root/config/weather4lox.cfg", $config) or die $!;
 for my $case (
