@@ -9,6 +9,7 @@ use warnings;
 use Exporter 'import';
 use Time::Local qw(timegm timelocal);
 use JSON::PP qw(encode_json decode_json);
+use Weather4Lox::Input qw(interval_or);
 use Weather4Lox::LoxValues qw(selected_lox_values);
 
 our @EXPORT_OK = qw(parse_generated_at role_intervals check_staleness stale_flags read_state write_state);
@@ -33,18 +34,18 @@ sub parse_generated_at {
 # Keys are "<file>.<role>", except "airQuality", which writes to all files in one run.
 sub role_intervals {
     my ($param) = @_;
-    my $cron = $param->('SERVER.CRON') || 60;
-    my $cronAlternate = $param->('SERVER.CRON_ALTERNATE') || $cron;
+    my $cron = interval_or(scalar $param->('SERVER.CRON'), 60);
+    my $cronAlternate = interval_or(scalar $param->('SERVER.CRON_ALTERNATE'), $cron);
     my %intervals = (
         'current.primary'        => $cron,
         'dailyforecast.primary'  => $param->('SERVER.USEALTERNATEDFC') ? $cronAlternate : $cron,
         'hourlyforecast.primary' => $param->('SERVER.USEALTERNATEHFC') ? $cronAlternate : $cron,
     );
-    $intervals{'current.nearbyStation'} = $param->('SERVER.CRON_LOCAL') || $cron if $param->('SERVER.WUGRABBER');
+    $intervals{'current.nearbyStation'} = interval_or(scalar $param->('SERVER.CRON_LOCAL'), $cron) if $param->('SERVER.WUGRABBER');
     $intervals{'current.localStation'} = 1
         if $param->('SERVER.FOSHKGRABBER') || $param->('SERVER.PWSCATCHUPLOADGRABBER')
             || ($param->('SERVER.LOXGRABBER') && selected_lox_values($param->('LOX.VALUES')));
-    $intervals{'airQuality'} = $param->('SERVER.CRON_AIRQUALITY') || $cron if $param->('SERVER.OPENMETEOAIRQUALITYGRABBER');
+    $intervals{'airQuality'} = interval_or(scalar $param->('SERVER.CRON_AIRQUALITY'), $cron) if $param->('SERVER.OPENMETEOAIRQUALITYGRABBER');
     return \%intervals;
 }
 
