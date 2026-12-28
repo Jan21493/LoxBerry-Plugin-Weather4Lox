@@ -892,7 +892,7 @@ function processDailyEnvelope(envelope) {
       desc: d.weatherCode ? d.weatherCode.description : undefined,
       wind: d.wind && d.wind.avg ? d.wind.avg.speed : undefined,
       windGust: d.wind && d.wind.max ? d.wind.max.gust : undefined,
-      windDir: d.wind && d.wind.avg ? d.wind.avg.dirLabel : undefined,
+      windDir: d.wind && d.wind.avg ? d.wind.avg.direction : undefined,
       humidity: d.humidity ? d.humidity.avg : undefined,
       humidityMax: d.humidity ? d.humidity.max : undefined,
       humidityMin: d.humidity ? d.humidity.min : undefined,
@@ -1690,7 +1690,7 @@ function renderDaily(containerId, dataArray) {
     };
     row.className = 'drow glass' + (i === 0 ? ' today' : '');
     var detailHtml = '<div class="drow-detail"><div class="drow-detail-grid">';
-    if (d.wind != null) detailHtml += dailyDetail('wind', 'Wind', 'wind', 'text-secondary', d.wind + ' km/h' + (d.windDir ? ' ' + d.windDir : ''), d.wind, d.windGust);
+    if (d.wind != null) detailHtml += dailyDetail('wind', 'Wind', 'wind', 'text-secondary', d.wind + ' km/h' + (d.windDir != null ? ' ' + getWindDirLabel(d.windDir) : ''), d.wind, d.windGust);
     if (d.windGust != null) detailHtml += dailyDetail('gusts', 'Gusts', 'wind', 'text-secondary', d.windGust + ' km/h', d.wind, d.windGust);
     if (d.humidity != null) detailHtml += dailyDetail('humidity', 'Humidity', 'droplet', 'sky', d.humidity + '%' + (d.humidityMin != null && d.humidityMax != null ? ' (' + d.humidityMin + '-' + d.humidityMax + '%)' : ''));
     if (d.rainAmount != null || d.rainProb != null) detailHtml += dailyDetail('precipitation', 'Precipitation', 'cloud-rain', 'sky', (d.rainAmount != null ? d.rainAmount : '--') + ' mm · ' + (d.rainProb != null ? d.rainProb : '--') + '%');

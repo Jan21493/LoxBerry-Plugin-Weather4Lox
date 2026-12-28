@@ -101,7 +101,6 @@ freshness; source observation times (where available) remain separate.
 | `humidity`       | number       | %     | Relative humidity                        |
 | `isNight`        | integer      | --    | 1 = nighttime, 0 = daytime              |
 | `moon`           | object       | --    | Moon data (see below)                    |
-| `ozone`          | number\|null | DU    | Total ozone column (Dobson Units)        |
 | `precipitation`  | object       | --    | Precipitation data (see below)           |
 | `pressure`       | number       | mbar  | Atmospheric pressure                     |
 | `solarRadiation` | number\|null | W/m2  | Solar radiation                          |
@@ -110,7 +109,7 @@ freshness; source observation times (where available) remain separate.
 | `temperature`    | object       | --    | Temperature data (see below)             |
 | `time`           | object       | --    | Time data (see below)                    |
 | `uvIndex`        | number       | --    | UV index                                 |
-| `visibility`     | number\|null | m     | Horizontal visibility in meters          |
+| `visibility`     | number\|null | km    | Horizontal visibility                    |
 | `weatherCode`    | object       | --    | Weather condition data (see below)       |
 | `wind`           | object       | --    | Wind data (see below)                    |
 
@@ -125,14 +124,26 @@ freshness; source observation times (where available) remain separate.
 
 ### current.airQuality
 
-Added by `grabber_openmeteo_airquality.pl`. `null` if AQ grabber has not run.
+Added by `grabber_openmeteo_airquality.pl`. `null` if there is no value for this hour. Single values that Open-Meteo does not deliver are left out.
 
-| Field   | Type         | Unit   | Description                          |
-|---------|--------------|--------|--------------------------------------|
-| `aqiEu` | number      | --     | European Air Quality Index           |
-| `aqiUs` | number      | --     | US Air Quality Index                 |
-| `pm10`  | number      | ug/m3  | PM10 particulate matter              |
-| `pm25`  | number      | ug/m3  | PM2.5 particulate matter             |
+| Field                 | Type   | Unit  | Description              |
+|-----------------------|--------|-------|--------------------------|
+| `aerosolOpticalDepth` | number | --    | Aerosol optical depth    |
+| `ammonia`             | number | ug/m3 | Ammonia                  |
+| `carbonDioxide`       | number | ppm   | Carbon dioxide           |
+| `carbonMonoxide`      | number | ug/m3 | Carbon monoxide          |
+| `dust`                | number | ug/m3 | Saharan dust             |
+| `methane`             | number | ug/m3 | Methane                  |
+| `nitrogenDioxide`     | number | ug/m3 | Nitrogen dioxide         |
+| `ozone`               | number | ug/m3 | Ozone near the ground    |
+| `pm10`                | number | ug/m3 | PM10 particulate matter  |
+| `pm25`                | number | ug/m3 | PM2.5 particulate matter |
+| `sulphurDioxide`      | number | ug/m3 | Sulphur dioxide          |
+
+### current.europeanAqi
+
+Added by `grabber_openmeteo_airquality.pl`. European Air Quality Index: `maximum` (overall index) and the index of each value in
+`pm25`, `pm10`, `ozone`, `nitrogenDioxide` and `sulphurDioxide`.
 
 ### current.pollen
 
@@ -211,7 +222,7 @@ If a station does not deliver a value, the one of the weather service is kept.
 
 | Field      | Type         | Unit | Description                                |
 |------------|--------------|------|--------------------------------------------|
-| `dirLabel` | string       | --   | Wind direction as label, e.g. `"Sued-Westen"` |
+| `cardinal` | string\|null | --   | Wind direction as key, e.g. `"SW"` (`N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`) |
 | `direction`| number       | deg  | Wind direction in degrees (0--360)         |
 | `gust`     | number       | km/h | Wind gust speed                            |
 | `speed`    | number       | km/h | Wind speed                                 |
@@ -242,7 +253,6 @@ If a station does not deliver a value, the one of the weather service is kept.
 | `heatIndex`      | number\|null | C     | Heat index                               |
 | `humidity`       | object       | --    | Humidity data (see below)                |
 | `moon`           | object       | --    | Moon data (see below)                    |
-| `ozone`          | number\|null | DU    | Total ozone column                       |
 | `precipitation`  | object       | --    | Precipitation data (see below)           |
 | `pressure`       | number       | mbar  | Atmospheric pressure                     |
 | `solarRadiation` | number\|null | W/m2  | Solar radiation                          |
@@ -274,19 +284,11 @@ If a station does not deliver a value, the one of the weather service is kept.
 | `rise`      | string\|null | --   | Moonrise time as `"HH:MM"` local time   |
 | `set`       | string\|null | --   | Moonset time as `"HH:MM"` local time    |
 
-### dailyforecast[n].pollen
+### dailyforecast[n].airQuality, europeanAqi and pollen
 
-Aggregated from hourly pollen levels per day. `null` for days without pollen data (beyond API coverage). `airQuality` is `null` for daily entries.
-
-| Field         | Type    | Description                                              |
-|---------------|---------|----------------------------------------------------------|
-| `alder`       | object  | `{ avg: integer, max: integer }` -- level 0-7            |
-| `birch`       | object  | `{ avg: integer, max: integer }` -- level 0-7            |
-| `grass`       | object  | `{ avg: integer, max: integer }` -- level 0-7            |
-| `mugwort`     | object  | `{ avg: integer, max: integer }` -- level 0-7            |
-| `olive`       | object  | `{ avg: integer, max: integer }` -- level 0-7            |
-| `ragweed`     | object  | `{ avg: integer, max: integer }` -- level 0-7            |
-| `personalMix` | object  | `{ avg: integer, max: integer }` -- weighted from config  |
+Calculated from the hourly values of the day by `grabber_openmeteo_airquality.pl`. `null` for days without data.
+Each object contains `avg` (mean of the day) and `max` (highest hourly value) with the same fields as in `current`,
+e.g. `airQuality.max.ozone` or `pollen.avg.birch`. `datatoloxone.pl` sends `airQuality.max.ozone` as `dfcN_ozone`.
 
 ### dailyforecast[n].precipitation
 
@@ -351,7 +353,7 @@ Aggregated from hourly pollen levels per day. `null` for days without pollen dat
 
 | Field      | Type         | Unit | Description                                |
 |------------|--------------|------|--------------------------------------------|
-| `dirLabel` | string       | --   | Wind direction as label                    |
+| `cardinal` | string\|null | --   | Wind direction as key, e.g. `"SW"` (`N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`) |
 | `direction`| number       | deg  | Wind direction in degrees (0--360)         |
 | `gust`     | number\|null | km/h | Wind gust speed                            |
 | `speed`    | number       | km/h | Wind speed                                 |
@@ -382,14 +384,13 @@ Aggregated from hourly pollen levels per day. `null` for days without pollen dat
 | `humidity`       | number       | %     | Relative humidity                        |
 | `isNight`        | integer      | --    | 1 = nighttime, 0 = daytime              |
 | `moon`           | object       | --    | Moon data (see below)                    |
-| `ozone`          | number\|null | DU    | Total ozone column                       |
 | `precipitation`  | object       | --    | Precipitation data (see below)           |
 | `pressure`       | number       | mbar  | Atmospheric pressure                     |
 | `solarRadiation` | number\|null | W/m2  | Solar radiation                          |
 | `temperature`    | object       | --    | Temperature data (see below)             |
 | `time`           | object       | --    | Time data (see below)                    |
 | `uvIndex`        | number\|null | --    | UV index                                 |
-| `visibility`     | number\|null | m     | Horizontal visibility in meters          |
+| `visibility`     | number\|null | km    | Horizontal visibility                    |
 | `weatherCode`    | object       | --    | Weather condition data (see below)       |
 | `wind`           | object       | --    | Wind data (see below)                    |
 
@@ -406,7 +407,11 @@ Same structure as `current.moon`:
 
 ### hourlyforecast[n].pollen
 
-Same fields as `current.pollen`. Values are levels 0-7. `null` for hours without pollen data (beyond API coverage of 5 days). `airQuality` is `null` for hourly entries (API provides no hourly AQ).
+Same fields as `current.pollen`. Values are levels 0-7. `null` for hours without pollen data.
+
+### hourlyforecast[n].airQuality and europeanAqi
+
+Same fields as in `current`. `null` for hours without data.
 
 ### hourlyforecast[n].precipitation
 
@@ -455,7 +460,7 @@ Same structure as `current.wind`:
 
 | Field      | Type         | Unit | Description                                |
 |------------|--------------|------|--------------------------------------------|
-| `dirLabel` | string       | --   | Wind direction as label                    |
+| `cardinal` | string\|null | --   | Wind direction as key, e.g. `"SW"` (`N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`) |
 | `direction`| number       | deg  | Wind direction in degrees (0--360)         |
 | `gust`     | number\|null | km/h | Wind gust speed                            |
 | `speed`    | number       | km/h | Wind speed                                 |
@@ -494,7 +499,7 @@ hour and the N hours before) and `lxdN` (last N complete days, without today):
 
 ## Field Conventions
 
-- **camelCase** for all field names (e.g. `cloudCover`, `feelsLike`, `dirLabel`)
+- **camelCase** for all field names (e.g. `cloudCover`, `feelsLike`, `cardinal`)
 - Missing values: JSON `null` (not omitted, not empty string, not 0 or -9999)
 - `day` field in dailyforecast: 0-based index (0 = today, 1 = tomorrow, ...)
 - `hour` field in hourlyforecast: 0-based index (0 = first hour, 1 = +1 hour, ...)
