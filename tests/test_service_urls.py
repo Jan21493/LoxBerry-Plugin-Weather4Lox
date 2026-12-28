@@ -23,6 +23,7 @@ class ServiceUrlTest(unittest.TestCase):
         expected = {
             "grabber_openweather.pl": ("url", "https://api.openweathermap.org/data"),
             "grabber_wttrin.pl": ("url", "https://wttr.in"),
+            "grabber_brightsky.pl": ("url", "https://api.brightsky.dev"),
             "grabber_foshk.pl": ("url", "observations/current/json/units=m"),
             "grabber_weatherflow.pl": ("url", "https://swd.weatherflow.com/swd/rest"),
             "grabber_visualcrossing.pl": (

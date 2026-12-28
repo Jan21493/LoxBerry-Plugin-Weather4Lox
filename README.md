@@ -18,6 +18,20 @@ Weather-service endpoint URLs are defined in their grabbers, not in
 `weather4lox.cfg`. Saving settings removes legacy URL entries, including
 WetterOnline URLs that are no longer used.
 
+## Bright Sky (DWD)
+
+[Bright Sky](https://brightsky.dev/) serves the open data of Deutscher
+Wetterdienst without an API key. It can be selected as weather service for
+current data and for daily and hourly forecasts. It uses the geo coordinates
+from the general settings and covers Germany and neighbouring regions.
+
+- Daily values (up to 10 days) are aggregated from the hourly forecast.
+- Feels-like temperature, sunrise/sunset and weather symbols are calculated by
+  the grabber.
+- UV index, snow height, ozone and moonrise/moonset are not available. Weather
+  descriptions are the raw condition values, e.g. `rain` or `dry`.
+- Weather observations of past days are not supported.
+
 ## Configuration import and export
 
 At the bottom of **Server Settings**, **Import and export** → **Export
