@@ -124,9 +124,10 @@ Echte JSON-Ausgaben als Referenz: `2026_03_24/current.json`, `2026_03_24/dailyfo
 
 ## Grabber-Scope
 
-### 5 Haupt-Grabber (schreiben current + daily + hourly JSON)
+### 6 Haupt-Grabber (schreiben current + daily + hourly JSON)
 | Grabber | source-Wert |
 |---------|-------------|
+| grabber_brightsky.pl | "Bright Sky" |
 | grabber_openweather.pl | "OpenWeatherMap" |
 | grabber_visualcrossing.pl | "VisualCrossing" |
 | grabber_weatherflow.pl | "WeatherFlow" |

@@ -183,6 +183,23 @@ sub _add_precipitation {
         }
         $hour->{$type} = ($hour->{$type} // 0) + $increase;
     }
+
+    # Bright Sky delivers the hour before midnight separately, but often not before the second sample
+    # of the day. Only add it if there were samples before midnight. A forecast may still be replaced
+    # by the measured value, so add the difference in the first hours. "rank" 2: a station has its own
+    # counter, and the value of the service is still in "current".
+    $last->{before_midnight} = 0 if $first_of_day;
+    my $late = _number(_path($current, qw(precipitation rainBeforeMidnight)));
+    if ($rank == 2 && defined $late && defined $last->{before_midnight} && defined $hour->{rain}) {
+        my $midnight = _day_start($now);
+        if ($now - $midnight >= MAX_AGE || (!$first_of_day && _day_start($last->{epoch}) != $midnight)) {
+            delete $last->{before_midnight};
+        } elsif ($late > $last->{before_midnight}) {
+            $hour->{rain}      += $late - $last->{before_midnight};
+            $hour->{rain_since} = $midnight - HOUR;
+            $last->{before_midnight} = $late;
+        }
+    }
     $last->{epoch} = $now;
     return;
 }

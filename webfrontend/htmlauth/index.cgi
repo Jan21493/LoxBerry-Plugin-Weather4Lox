@@ -263,7 +263,7 @@ if ($form eq "1" || !$form) {
     # Weather Service
     $template->param("CURRENT_WEATHERSERVICE", $cfg->param("SERVER.WEATHERSERVICE"));
 
-    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', );
+    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', 'brightsky', );
     %labels = (
         'visualcrossing' => 'Visual Crossing',
         'openweather' => 'OpenWeatherMap',
@@ -271,6 +271,7 @@ if ($form eq "1" || !$form) {
         'wetteronline' => 'WetterOnline',
         'weatherflow' => 'Weatherflow',
         'openmeteo' => 'Open-Meteo',
+        'brightsky' => 'Bright Sky',
     );
     my $wservice = $cgi->popup_menu(
         -name    => 'weatherservice',
@@ -284,7 +285,7 @@ if ($form eq "1" || !$form) {
     # DFC Weather Service
     $template->param("CURRENT_WEATHERSERVICEDFC", $cfg->param("SERVER.WEATHERSERVICEDFC"));
 
-    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', );
+    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', 'brightsky', );
     %labels = (
         'visualcrossing' => 'Visual Crossing',
         'openweather' => 'OpenWeatherMap',
@@ -292,6 +293,7 @@ if ($form eq "1" || !$form) {
         'wetteronline' => 'WetterOnline',
         'weatherflow' => 'Weatherflow',
         'openmeteo' => 'Open-Meteo',
+        'brightsky' => 'Bright Sky',
     );
     my $wservicedfc = $cgi->popup_menu(
         -name    => 'weatherservicedfc',
@@ -320,7 +322,7 @@ if ($form eq "1" || !$form) {
     # HFC Weather Service
     $template->param("CURRENT_WEATHERSERVICEHFC", $cfg->param("SERVER.WEATHERSERVICEHFC"));
 
-    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', );
+    @values = ( 'visualcrossing', 'openweather', 'wttrin', 'wetteronline', 'weatherflow', 'openmeteo', 'brightsky', );
     %labels = (
         'visualcrossing' => 'Visual Crossing',
         'openweather' => 'OpenWeatherMap',
@@ -328,6 +330,7 @@ if ($form eq "1" || !$form) {
         'wetteronline' => 'WetterOnline',
         'weatherflow' => 'Weatherflow',
         'openmeteo' => 'Open-Meteo',
+        'brightsky' => 'Bright Sky',
     );
     my $wservicehfc = $cgi->popup_menu(
         -name    => 'weatherservicehfc',

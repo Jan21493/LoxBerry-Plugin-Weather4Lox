@@ -59,7 +59,7 @@ Provider keys remain unchanged; OpenMeteo uses the existing `openmeteoAq` key.
 
 | `role` | Bedeutung | Anbieter |
 |---|---|---|
-| `primary` | Wetterdienst mit allen typischen Wetterdaten | OpenWeather, WetterOnline, Visual Crossing, WeatherFlow, wttr.in |
+| `primary` | Wetterdienst mit allen typischen Wetterdaten | OpenWeather, WetterOnline, Visual Crossing, WeatherFlow, wttr.in, Bright Sky |
 | `localStation` | lokale (eigene) Wetterstation zur Verbesserung der Wetterdaten | FOSHKplugin (WU- und NATIVE-Format), WU Upload Catcher, Loxone Grabber |
 | `nearbyStation` | Wetterstation in der Nähe zur Verbesserung der Wetterdaten | Weather Underground PWS |
 | `airQuality` | Werte und Vorhersagen für Luftqualität und Pollenflug | OpenMeteo |
@@ -167,6 +167,7 @@ Added by `grabber_openmeteo_airquality.pl`. Values are levels 0-7 (converted fro
 | `rain1hr`     | number\|null | mm   | Precipitation in the last 60 minutes     |
 | `rainRate`    | number\|null | mm/h | Precipitation rate, extrapolated from the current rain. Only from own and nearby stations |
 | `rainToday`   | number\|null | mm   | Total precipitation today                |
+| `rainBeforeMidnight` | number\|null | mm | Precipitation from 23:00 to 24:00 of the previous day. Only from Bright Sky: this hour is complete after midnight and never part of `rainToday` |
 | `snow1hr`     | number\|null | cm   | Snow in the last hour                    |
 | `snowToday`   | number\|null | cm   | Total snow today                         |
 | `type`        | string       | --   | Precipitation type: `"none"`, `"rain"`, `"snow"`, `"mixed"` |
@@ -176,6 +177,7 @@ Where the values come from:
 | Source | `rain1hr` | `rainRate` | `rainToday` |
 |---|---|---|---|
 | Open-Meteo | last full hour | -- | full hours of today |
+| Bright Sky | last 60 minutes | -- | full hours of today |
 | OpenWeather | last hour | -- | -- |
 | Visual Crossing | current hour | -- | past hours of today |
 | Weatherflow | -- | -- | today up to now |

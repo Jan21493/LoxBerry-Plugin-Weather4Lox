@@ -245,6 +245,35 @@ subtest 'Open-Meteo: hour before midnight' => sub {
     is_deeply([map { $_->{rain} } @$rows], [0, 2.5, 0.3], '23:00-24:00 is counted once');
 };
 
+subtest 'Bright Sky: hour before midnight' => sub {
+    my $night = at(2026, 7, 10, 23);
+    my $rain = sub { my ($minutes, $today, $late, @roles) = @_;
+        return [$night + 60 * $minutes, { precipitation => { rainToday => $today, rain1hr => 9, rainBeforeMidnight => $late } },
+            @roles ? @roles : (brightsky => 'primary')] };
+    my $hours = sub { my ($rows, $state) = feed([@_], undef, $before);
+        return [(map { $_->{rain} } @$rows), running_hour($state)->{rain}] };
+
+    # At 00:05 the current values are from 23:30, so 23:00-24:00 is not complete yet
+    is_deeply($hours->($rain->(5, 4, 0), $rain->(35, 4, 0), $rain->(65, 0), $rain->(95, 0, 2.5), $rain->(125, 0.3, 2.5), $rain->(185, 0.3, 2.5)),
+        [0, 2.5, 0.3, 0], 'counted once, although it is missing in the first sample');
+    is_deeply($hours->($rain->(5, 4, 0), $rain->(65, 0), $rain->(125, 0.3, 2.5)), [0, 0, 2.8], 'one sample per hour');
+    is_deeply($hours->($rain->(5, 4, 0), $rain->(65, 0, 2), $rain->(95, 0, 2.5), $rain->(125, 0, 1), $rain->(155, 0, 2.6)),
+        [0, 2.5, 0.1], 'forecast replaced by the measured value');
+    is_deeply($hours->($rain->(65, 0), $rain->(95, 0, 2.5), $rain->(125, 0, 2.5)), [0, 0],
+        'not counted if the recording starts after midnight');
+    is_deeply($hours->($rain->(-120, 4, 0), $rain->(95, 0, 2.5), $rain->(125, 0, 2.5)), [0, 0, 0],
+        'not counted after an outage, nobody has measured this hour');
+    is_deeply($hours->($rain->(5, 4, 0), $rain->(65, 0), $rain->(605, 1, 2.5)), [0, 0, 1], 'not counted later in the day');
+    is_deeply($hours->(map { $rain->(@$_, brightsky => 'primary', foshk => 'localStation') } [5, 4, 0], [65, 0, 2.5], [125, 0, 2.5]),
+        [0, 0, 0], 'an own station has counted this hour already');
+
+    # Last sample at 22:50: the row of the weather model for 23:00 contains the same rain
+    my ($rows, $state) = feed([$rain->(-10, 4, 0), $rain->(65, 0), $rain->(95, 0, 2.5)], undef, $before);
+    my $model = { hour => $night, model => 1, samples => 0, rain => 2.4 };
+    my $hourly = hourly_observations([@$rows, running_hour($state), $model], $night + 60 * 95, 48);
+    is(summary($hourly, 'hour', 4)->{prec}, 2.5, 'not added to the value of the weather model');
+};
+
 subtest 'weather model' => sub {
     like(history_url(46.6, 13.8), qr/latitude=46\.6&longitude=13\.8&.*past_days=32\b/, 'URL');
     my $hour = $start - 2 * 3600;

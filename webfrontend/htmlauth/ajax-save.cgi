@@ -31,6 +31,7 @@ use Weather4Lox::Input qw(is_interval);
 use Weather4Lox::LoxValues qw(selected_lox_values);
 use Weather4Lox::OpenMeteo qw(@MODELS);
 use Fcntl qw(:flock);
+use POSIX ();
 
 my $cgi = CGI->new;
 
@@ -145,6 +146,20 @@ eval {
 
         # Verify API call and check if response contains expected 'latitude' element
         ($response, $apicheck_error) = verifyApiCall(url => $queryURL, path => ['latitude']);
+    }
+
+    if (!$apicheck_error && ( ( ($R->{getdata})         && ($R->{weatherservice}    // '') eq "brightsky") ||
+                              ( ($R->{usealternatedfc}) && ($R->{weatherservicedfc} // '') eq "brightsky") ||
+                              ( ($R->{usealternatehfc}) && ($R->{weatherservicehfc} // '') eq "brightsky") ) ) {
+        push @checks, "\n" . $L{'SETTINGS.SAVING_CHECK_BRIGHTSKY'};
+        my $url      = "https://api.brightsky.dev";
+        # Not current_weather: it answers with 404 in most places outside Germany, the grabber uses the hourly data there
+        my $queryURL = "$url/weather?date=" . POSIX::strftime('%Y-%m-%d', localtime())
+                     . "&lat=" . ($central_lat // '') . "&lon=" . ($central_long // '');
+        push @checks, " - Checking Bright Sky API: $queryURL";
+
+        # Verify API call and check if response contains expected 'timestamp' element
+        ($response, $apicheck_error) = verifyApiCall(url => $queryURL, path => ['weather', 0, 'timestamp']);
     }
 
     if (!$apicheck_error && ( ( ($R->{getdata})         && ($R->{weatherservice}    // '') eq "wttrin") ||
