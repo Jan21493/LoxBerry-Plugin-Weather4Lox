@@ -164,6 +164,12 @@ fi
 # Check for DNSMasq Plugin
 CHECKDNSMASQ=$(grep -c '"title" : "DNSmasq"' "$LBSDATA/plugindatabase.json")
 
+# The configuration file exists only while the emulator is enabled.
+DNSMASQ_CONF="/etc/dnsmasq.d/$pluginname.conf"
+# Exists if dnsmasq was already installed when the emulator was enabled. It then
+# belongs to the user and must not be removed together with the emulator.
+DNSMASQ_KEEP="$LBPCONFIG/$pluginname/dnsmasq_keep"
+
 # Enable DNSMasq Config
 case "$ACTION" in
 
@@ -183,9 +189,13 @@ case "$ACTION" in
 
         # 1. Install dnsmasq if not present
         if ! command -v dnsmasq > /dev/null 2>&1; then
+            rm -f "$DNSMASQ_KEEP"
             LOGINF "Installing dnsmasq for Cloud Emulator (this takes a moment)..."
             # Recommended before apt-get install
             W4L_ROOT dnsmasq-install
+        elif [ ! -e "$DNSMASQ_CONF" ]; then
+            LOGINF "dnsmasq is already installed. It will be kept when the emulator is disabled."
+            touch "$DNSMASQ_KEEP"
         fi
         
         # 2. enable and start dnsmasq in any case, even if it was already installed, to apply new configuration
@@ -259,6 +269,14 @@ case "$ACTION" in
         W4L_ROOT dnsmasq-conf-remove
         LOGINF "Restarting dnsmasq service"
         W4L_ROOT dnsmasq-restart
+    elif [ ! -e "$DNSMASQ_CONF" ]; then
+        LOGINF "The emulator was not enabled ($DNSMASQ_CONF does not exist). Leaving dnsmasq unchanged."
+    elif [ -e "$DNSMASQ_KEEP" ]; then
+        LOGINF "dnsmasq was installed before the emulator was enabled. Will only remove $DNSMASQ_CONF."
+        W4L_ROOT dnsmasq-conf-remove
+        LOGINF "Restarting dnsmasq service"
+        W4L_ROOT dnsmasq-restart
+        rm -f "$DNSMASQ_KEEP"
     else
         LOGINF "No DNSMasq Plugin found. Removing standalone dnsmasq for Weather4Lox."
         LOGINF "This includes removing the Weather4Lox configuration and restoring any previous DNS settings."
