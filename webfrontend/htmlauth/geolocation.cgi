@@ -26,6 +26,7 @@ use CGI;
 use LWP::UserAgent;
 use utf8;
 use URI::Escape;
+use Encode qw(encode_utf8);
 use lib "$lbpbindir/lib";
 use Weather4Lox::Input qw(safe_name html_escape js_attr location_results);
 use warnings;
@@ -161,8 +162,9 @@ if ($search) {
         my $coord_prefix = ($service eq "server") ? "" : $service;
 
         # Escape city/country for the JS single-quoted strings inside onClick="..."
-        my $city_js    = js_attr($city);
-        my $country_js = js_attr($country);
+        # The results are character strings, the page is printed as UTF-8 bytes.
+        my $city_js    = encode_utf8(js_attr($city));
+        my $country_js = encode_utf8(js_attr($country));
         # Add City and Country update
         $addon = "";
         if ($service eq "server") {
@@ -172,7 +174,7 @@ if ($search) {
           $addon = ";window.opener.document.getElementById('" . $service . "city').value = '$city_js'";
           $addon = $addon . ";window.opener.document.getElementById('" . $service . "country').value = '$country_js'";
         }
-        $table = $table . "<tr><td align=\"right\">$i\.</td><td>" . html_escape($results->{display_name}) . "</td>\n";
+        $table = $table . "<tr><td align=\"right\">$i\.</td><td>" . encode_utf8(html_escape($results->{display_name})) . "</td>\n";
         $table = "$table" ."<td style=\"vertical-align: middle; text-align: center\"><button type=\"button\" data-role=\"button\" data-inline=\"true\" data-mini=\"true\" onClick=\"window.opener.document.getElementById('" . $coord_prefix . "coordlat').value = '$lat';window.opener.document.getElementById('" . $coord_prefix . "coordlong').value = '$long';window.opener.document.getElementById('" . $coord_prefix . "city').value = '$city_js';window.opener.document.getElementById('" . $coord_prefix . "country').value = '$country_js'$addon;window.close()\"> <font size=\"-1\">" . $L{'SETTINGS.BUTTON_APPLY'} .  "</font></button></td></tr>\n";
         $i++;
       };
