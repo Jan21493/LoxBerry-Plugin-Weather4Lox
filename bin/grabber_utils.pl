@@ -31,6 +31,8 @@ use Time::Piece;
 my $userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36";
 # Seconds without an answer before an API call fails (LWP default: 180)
 our $apiTimeout = 30;
+# Seconds to wait before the 2nd and 3rd attempt of an API call with "retry"
+our @apiRetryDelays = (5, 15);
 
 ##########################################################################
 # Special Modules (with error handling in case of missing modules)
@@ -109,6 +111,7 @@ sub apiCall {
     my $info     = $p{info}      // 'API call';  # optional, used for logging message to specify what data is being fetched (e.g. "current weather", "daily forecast", etc.)
     my $match    = $p{match}     // '';          # optional, return matched part of response only
     my $altmatch = $p{altmatch} // '';           # optional, alternative match pattern if the primary match fails
+    my $retry    = $p{retry}     // 0;           # optional, default: 0; if set, try again if the service is overloaded (HTTP 502, 503 or 504)
     my $failok   = $p{failok}    // 0;           # optional, default: 0 (exit on errors); if set, log a warning and return undef on errors instead
 
     # mask key in URL to avoid leaking it in the dump if requested by the grabber (default)
@@ -129,6 +132,16 @@ sub apiCall {
     # grabbers one after another, so one hanging service would delay all of them.
     my $ua  = LWP::UserAgent->new( agent => $userAgent, timeout => $apiTimeout );
     my $res = $ua->get($url);
+
+    # Free services reject requests with 503 when many clients ask at the same time,
+    # e.g. on the hour. The random part keeps the clients from coming back together.
+    for my $delay ($retry ? @apiRetryDelays : ()) {
+        last if $res->status_line !~ /^50[234]\b/;
+        my $wait = $delay + int(rand(5));
+        LOGINF "Status: " . $res->status_line . ". Trying again in $wait seconds.";
+        sleep $wait;
+        $res = $ua->get($url);
+    }
     my $content = $res->content();
 
     # Check status of request

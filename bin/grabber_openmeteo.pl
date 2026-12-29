@@ -122,6 +122,7 @@ my %descriptions = %{ $langData->{weather_descriptions} // {} };
 my $results = apiCall(
 	url      => forecast_url(latitude => $lat, longitude => $lon, timezone => $timezone, model => $model),
 	maskkeys => 0,
+	retry    => 1,
 	info     => "for lat=$lat lon=$lon with model $model (current, daily, and hourly weather data)",
 );
 
@@ -133,6 +134,7 @@ if ($model ne 'best_match') {
 		url      => forecast_url(latitude => $lat, longitude => $lon, timezone => $timezone, model => 'best_match'),
 		maskkeys => 0,
 		failok   => 1,
+		retry    => 1,
 		info     => "for lat=$lat lon=$lon with model best_match (to fill values missing in $model)",
 	);
 	if ($fallback) {

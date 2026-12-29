@@ -105,8 +105,11 @@ location coordinates. The forecast model is saved as `MODEL` in `[OPENMETEO]`
 accepted. Short-range models such as `icon_d2` (about 2 days) leave later hours
 and days empty; the grabber then requests `best_match` as well and fills the
 missing values from it. WMO weather codes are mapped to Loxone and Weather4Lox
-codes in `bin/lib/Weather4Lox/OpenMeteo.pm`. Run `prove -v tests/openmeteo.t`
-to check the mapping and conversion with recorded API responses, without LoxBerry.
+codes in `bin/lib/Weather4Lox/OpenMeteo.pm`. Open-Meteo rejects requests with
+`503 Service Unavailable` when too many clients ask at the same time, mostly on the
+hour; the grabbers then try again after about 5 and 15 seconds. Run
+`prove -v tests/openmeteo.t tests/api_retry.t` to check the mapping, the conversion
+with recorded API responses and the repeated requests, without LoxBerry.
 
 `weatherdata.html` uses UTF-8 and HTML-escapes text values while retaining the
 `name@value<br>` layout. Localized weather descriptions, wind directions,
