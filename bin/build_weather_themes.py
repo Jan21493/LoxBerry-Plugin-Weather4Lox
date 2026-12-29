@@ -255,9 +255,17 @@ def without_ocean_landscape(source):
     return source
 
 
-def render(theme):
-    source = (ROOT / "webfrontend/html/ocean.theme.html").read_text()
+def shared_source(source):
     source = without_ocean_landscape(source)
+    source = re.sub(r"^[ \t]*<!-- OCEAN HISTORY -->\n.*?^[ \t]*<!-- END OCEAN HISTORY -->\n",
+                    "", source, flags=re.M | re.S)
+    source = re.sub(r"^// OCEAN HISTORY\n.*?^// END OCEAN HISTORY\n", "", source, flags=re.M | re.S)
+    source = re.sub(r"^.*// ocean history only\n", "", source, flags=re.M)
+    return re.sub(r"/\* ocean history \*/.*?/\* end ocean history \*/ ?", "", source)
+
+
+def render(theme):
+    source = shared_source((ROOT / "webfrontend/html/ocean.theme.html").read_text())
     css = (ROOT / "templates/themes/tablet.css").read_text()
     css += "\n" + (ROOT / f"templates/themes/{theme['layout']}.css").read_text()
     if theme.get("style"):

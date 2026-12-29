@@ -237,6 +237,20 @@ new release's file; use a distinct filename/code for custom versions.
 
 ### Included themes
 
+Deep Ocean accepts `data=forecast` (the default), `data=observations`, and
+`data=both` in its URL, for example `ocean.theme.html?lang=de&data=both`. The
+observation modes add completed hours to Today, a Yesterday tab, and a separate
+daily observations block. In `both`, the **Now** line separates recorded
+history from the forecast without changing the graph colors. Historical model
+values used to fill gaps are labeled separately from recordings, and the daily
+rows show how many hours are covered and whether they include model values.
+
+The observation views require recording to be enabled and the generated
+`hourlyobservations.json` and `dailyobservations.json` to be available next to
+the theme over HTTP. The existing installer does not expose these two files.
+Recorded observations reflect the source feeding `current.json`; they do not
+necessarily come from a local weather station.
+
 Alongside Deep Ocean, four tablet-first themes use the same weather data,
 translations, icon sets, refresh intervals, and forecast interactions:
 
