@@ -150,6 +150,7 @@ if ($cached) {
 	$resOM = apiCall(
 		url      => $url,
 		maskKeys => 0,
+		retry    => 1,
 		info     => "air quality and pollen data for lat=$lat lon=$lon and timezone=$timezone",
 	);
 	saveResponse($lbplogdir, "airquality_response", $url, $resOM);
