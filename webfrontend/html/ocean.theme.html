@@ -2651,7 +2651,7 @@ function createOceanHistory() {
     const span = Math.max(1, max - min);
     const y = (value) => bottom - (value - min) / span * chartHeight;
     const amountMode = chartPrecipMode[svgId] !== 'prob';
-    const precip = (entry) => amountMode ? entry.rainAmount : entry.isNow ? null : entry.rainProb;
+    const precip = (entry) => entry.isNow ? null : amountMode ? entry.rainAmount : entry.rainProb;
     const precipMax = amountMode ? Math.max(1, Math.ceil(Math.max(0, ...list.map(precip).filter(Number.isFinite)))) : 100;
     const line = (x1, y1, x2, y2, attrs = '') =>
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${attrs}/>`;

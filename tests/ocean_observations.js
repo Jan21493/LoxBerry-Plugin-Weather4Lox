@@ -25,7 +25,7 @@ const hourly = [
 ];
 const forecast = [
   hour('2026-10-25T12:00:00+01:00'),
-  hour('2026-10-25T14:00:00+01:00'),
+  hour('2026-10-25T14:00:00+01:00', undefined, undefined, 0.5),
   hour('2026-10-25T15:00:00+01:00'),
   hour('2026-10-26T00:00:00+01:00')
 ];
@@ -33,7 +33,7 @@ const forecast = [
 function getTheme(search, status = 200, at = current) {
   const requested = [], warnings = [];
   const files = {
-    'current.json': { current: { time: { ...time(at), timezone }, temperature: { air: 8 } } },
+    'current.json': { current: { time: { ...time(at), timezone }, temperature: { air: 8 }, precipitation: { rain1hr: 2 } } },
     'hourlyforecast.json': { hourlyforecast: forecast },
     'dailyforecast.json': { dailyforecast: [] },
     'hourlyobservations.json': { recorder: {}, hourlyobservations: hourly },
@@ -102,6 +102,10 @@ async function run() {
   assert.deepEqual(cardLines, ['0 mm', 'Model value']);
   assert.deepEqual(tomorrow.map((entry) => entry.label), ['00:00']);
   const chart = combined.renderToday();
+  assert.equal(today.find((entry) => entry.isNow).rainAmount, 2, 'Now still has rain for the detail view');
+  assert.equal([...chart.matchAll(/<rect [^>]+>/g)].length, 1, 'only the forecast rain bar is plotted');
+  assert.match(chart, />1mm<\/text>/, 'the rain scale only uses plotted hours');
+  assert.doesNotMatch(chart, />2mm<\/text>/);
   const forecastDots = [...chart.matchAll(/<circle class="chart-dot forecast"[^>]*>/g)];
   assert.equal(forecastDots.length, 2);
   for (const [dot] of forecastDots) {
