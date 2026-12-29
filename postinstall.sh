@@ -126,6 +126,8 @@ ln -s $LBPLOG/REPLACELBPPLUGINDIR/index.txt $LBHOMEDIR/webfrontend/html/plugins/
 ln -s $LBPLOG/REPLACELBPPLUGINDIR/current.json $LBHOMEDIR/webfrontend/html/plugins/REPLACELBPPLUGINDIR/current.json > /dev/null 2>&1
 ln -s $LBPLOG/REPLACELBPPLUGINDIR/dailyforecast.json $LBHOMEDIR/webfrontend/html/plugins/REPLACELBPPLUGINDIR/dailyforecast.json > /dev/null 2>&1
 ln -s $LBPLOG/REPLACELBPPLUGINDIR/hourlyforecast.json $LBHOMEDIR/webfrontend/html/plugins/REPLACELBPPLUGINDIR/hourlyforecast.json > /dev/null 2>&1
+ln -s $LBPLOG/REPLACELBPPLUGINDIR/hourlyobservations.json $LBHOMEDIR/webfrontend/html/plugins/REPLACELBPPLUGINDIR/hourlyobservations.json > /dev/null 2>&1
+ln -s $LBPLOG/REPLACELBPPLUGINDIR/dailyobservations.json $LBHOMEDIR/webfrontend/html/plugins/REPLACELBPPLUGINDIR/dailyobservations.json > /dev/null 2>&1
 
 ### TEMPORARY workaround since old cronjobs are not deleted by LoxBerry V3
 # if [ -e $ARGV5/system/cron/cron.01min/$ARGV3 ]; then

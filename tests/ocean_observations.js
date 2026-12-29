@@ -121,7 +121,7 @@ async function run() {
   assert.ok(!observations.requested.some((file) => file.endsWith('forecast.json')));
   assert.deepEqual(observations.getHours().today.map((entry) => entry.label),
     ['02:00 UTC+02:00', '02:00 UTC+01:00', '12:00', 'Now']);
-  for (const status of [404, 500]) {
+  for (const status of [403, 404, 500]) {
     const missing = getTheme('?data=both', status);
     await missing.load();
     assert.deepEqual(missing.getHours().today.map((entry) => entry.label), ['Now', '14:00', '15:00']);

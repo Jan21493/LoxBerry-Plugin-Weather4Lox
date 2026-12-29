@@ -239,6 +239,7 @@ new release's file; use a distinct filename/code for custom versions.
 
 Deep Ocean accepts `data=forecast` (the default), `data=observations`, and
 `data=both` in its URL, for example `ocean.theme.html?lang=de&data=both`. The
+website settings offer the same choice (`WEB.DATA`) and add it to the URL. The
 observation modes add completed hours to Today, a Yesterday tab, and a separate
 daily observations block. In `both`, the **Now** line separates recorded
 history from the forecast without changing the graph colors. Historical model
@@ -248,9 +249,9 @@ The footer credits the main weather service, any different forecast providers,
 and stations that contributed to current conditions. For Weather Underground,
 it shows the station name when available, otherwise the station ID.
 
-The observation views require recording to be enabled and the generated
-`hourlyobservations.json` and `dailyobservations.json` to be available next to
-the theme over HTTP. The existing installer does not expose these two files.
+The observation views require recording to be enabled. The installer links the
+generated `hourlyobservations.json` and `dailyobservations.json` next to the
+theme, like the forecast files.
 Recorded observations reflect the source feeding `current.json`; they do not
 necessarily come from a local weather station.
 
