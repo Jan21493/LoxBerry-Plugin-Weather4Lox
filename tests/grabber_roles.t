@@ -43,9 +43,9 @@ for my $path (@grabbers) {
         my @blocks = $source =~
             /(?:\$grabberKey\s*=>|\$\w+->\{(?:\$grabberKey|openmeteoAq)\}\s*=)\s*(\{[^{}]*\})/g;
         is(scalar @blocks, $count, 'all metadata write paths are covered');
-        my ($lbplogdir, $generatedAt, $grabberLabel, $grabberFile, $obsTimeLocal, $stationID) =
+        my ($lbplogdir, $generatedAt, $grabberLabel, $grabberFile, $obsTimeLocal, $stationID, $stationName) =
             ('/weather', '2026-10-25T17:15:00+01:00', $name, "grabber_$name.pl",
-             '2026-10-25T17:00:00+01:00', 'TEST');
+             '2026-10-25T17:00:00+01:00', 'TEST', 'Test Station');
         for my $weatherKey (qw(current dailyforecast hourlyforecast)) {
             for my $block (@blocks) {
                 my $metadata = eval $block;

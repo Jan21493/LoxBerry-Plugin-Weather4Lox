@@ -415,6 +415,8 @@
   .history-source { margin-top: 4px; }
   .history-empty { padding: 8px; }
   .history-card .hcard-time { white-space: nowrap; }
+  .hcard.history-card { display: flex; flex-direction: column; }
+  .history-card .history-source { margin-top: auto; padding-top: 4px; }
   #dailyHistoryBlock { margin-top: 16px; }
   #panel-tage > [hidden] + #dailyHistoryBlock { margin-top: 0; }
   #dailyHistory .drow { grid-template-columns: auto minmax(0, 1fr) minmax(105px, 1fr); }
@@ -422,7 +424,8 @@
     #dailyHistory .drow-desc { grid-column: 2 / -1; }
   }
   .page.history-no-hours .extra-row { display: none; }
-  .history-dot-selected { r: 6px; fill: var(--amber); stroke: var(--text-primary); stroke-width: 2; }
+  .history-dot-selected { r: 6px; stroke: var(--text-primary); stroke-width: 2; }
+  .history-dot-selected:not(.forecast) { fill: var(--amber); }
   .chart-dot[data-at] { cursor: pointer; }
 </style>
 <!-- END OCEAN HISTORY -->
@@ -624,6 +627,7 @@ function hideStaleDataInfo() {
 // ===== DATA PROCESSING (per data type) =====
 function processCurrentEnvelope(envelope) {
   var currentEnvelope = envelope || {};
+  oceanProviders.current = oceanProviderMetadata(currentEnvelope); // ocean history only
   liveData.current = currentEnvelope.current || {};
   liveData.location = currentEnvelope.location || {};
 
@@ -642,6 +646,7 @@ function processCurrentEnvelope(envelope) {
 
 function processHourlyEnvelope(envelope) {
   var hourlyEnvelope = envelope || {};
+  oceanProviders.hourly = oceanProviderMetadata(hourlyEnvelope); // ocean history only
   refreshState.hourly.refresh = hourlyEnvelope.refresh || 900;
   refreshState.hourly.generatedAt = hourlyEnvelope.generatedAt || null;
 
@@ -675,6 +680,7 @@ function processHourlyEnvelope(envelope) {
 
 function processDailyEnvelope(envelope) {
   var dailyEnvelope = envelope || {};
+  oceanProviders.daily = oceanProviderMetadata(dailyEnvelope); // ocean history only
   refreshState.daily.refresh = dailyEnvelope.refresh || 900;
   refreshState.daily.generatedAt = dailyEnvelope.generatedAt || null;
 
@@ -1061,6 +1067,7 @@ function renderAll() {
 
   // Apply i18n
   if (liveData.lang) applyLang(liveData.lang, { fcastDays: liveData.dailyCount });
+  document.querySelector('.footer').textContent = oceanFooter(oceanProviders, liveData.lang?.theme); // ocean history only
 
   // Hide stats with no data
   hideEmptyStats();
@@ -1281,6 +1288,7 @@ function setupActiveRefreshListeners() {
     <div class="chart-wrap" id="chartWrapGestern">
       <div class="chart-title"><span data-i18n="theme.chart_title">Temperature trend</span> &#8729; <span data-i18n="theme.precipAmount">Precipitation amount</span></div>
       <svg id="tempChartGestern" height="140" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="history-legend" id="historyLegendGestern" hidden></div>
     </div>
   </div>
   <!-- END OCEAN HISTORY -->
@@ -2181,6 +2189,49 @@ function hideEmptyStats() {
 // ===== END OCEAN LANDSCAPE SCRIPT =====
 // OCEAN HISTORY
 const OCEAN_HOUR = 3600000;
+const oceanProviders = { current: [], hourly: [], daily: [] };
+
+function oceanProviderMetadata(envelope) {
+  return Object.values(envelope).filter((value) => value && typeof value === 'object' &&
+    ['primary', 'nearbyStation', 'localStation'].includes(value.role));
+}
+
+function oceanFooter(providers, theme) {
+  const label = (value) => typeof value === 'string' ? value.trim() : '';
+  const names = (providers) => providers.filter((provider) => provider.role === 'primary')
+    .map((provider) => label(provider.grabberLabel)).filter(Boolean);
+  const forecast = [...new Set([...names(providers.hourly), ...names(providers.daily)])];
+  const primary = names(providers.current)[0] || forecast[0];
+  const parts = ['Weather4Lox'];
+  if (primary) parts.push('Powered by ' + primary);
+  const localGrabbers = new Map([
+    ['grabber_foshk.pl', 'FOSHK'],
+    ['grabber_foshk2.pl', 'FOSHK'],
+    ['grabber_loxone.pl', 'Loxone'],
+    ['grabber_pwscatchupload.pl', 'WU PWS Upload Catcher']
+  ]);
+  const local = [...new Set(providers.current.filter((provider) => provider.role === 'localStation')
+    .map((provider) => localGrabbers.get(provider.grabberScript) || label(provider.grabberLabel)).filter(Boolean))];
+  const nearby = providers.current.find((provider) => provider.role === 'nearbyStation');
+  const supplements = [];
+  if (nearby) {
+    const station = label(nearby.stationName) || label(nearby.stationID);
+    supplements.push(station ? 'WU PWS (' + station + ')' : 'WU PWS');
+  }
+  if (local.length) {
+    supplements.push(formatI18nString(theme?.footer_local_station || 'a local weather station ({grabbers})',
+      { grabbers: local.join('/') }));
+  }
+  if (supplements.length) {
+    const and = theme?.footer_and || 'and';
+    parts.push(formatI18nString(theme?.footer_enhanced_by || 'enhanced by {sources}',
+      { sources: supplements.join(' ' + and + ' ') }));
+  }
+  if (forecast.some((provider) => provider !== primary)) {
+    parts.push((theme?.forecast || 'Forecast') + ': ' + forecast.join(' / '));
+  }
+  return parts.join(' \u2022 ');
+}
 
 function oceanTime(time) {
   if (!time) return NaN;
@@ -2340,7 +2391,8 @@ function createOceanHistory() {
     today = calendar.localTime(now).slice(0, 10);
     yesterday = oceanDateOffset(today, -1);
     tomorrow = oceanDateOffset(today, 1);
-    const past = history.hourlyobservations.rows.filter((row) => row.hour > 0 && oceanTime(row.time) + OCEAN_HOUR <= now);
+    // The recorder's relative hour stays at 0 until the next fetch, even after the slot ends.
+    const past = history.hourlyobservations.rows.filter((row) => oceanTime(row.time) + OCEAN_HOUR <= now);
     const upcoming = Array.isArray(controller.forecast)
       ? controller.forecast.filter((row) => row && oceanTime(row.time) > now)
       : [];
@@ -2414,8 +2466,15 @@ function createOceanHistory() {
     todayStatus.hidden = !history.hourlyobservations.error &&
       hourlyTodayRendered.some((hour) => hour.source === 'measured' || hour.source === 'model');
     todayStatus.textContent = text(history.hourlyobservations.error ? 'history_error' : 'no_history');
-    const legend = byId('historyLegend');
-    const sources = ['measured', 'model', 'forecast'].filter((source) => hourlyTodayRendered.some((hour) => hour.source === source));
+    renderLegend(byId('historyLegend'), hourlyTodayRendered);
+    renderLegend(byId('historyLegendGestern'), yesterdayHours);
+    byId('chartWrapGestern').hidden = !yesterdayHours.length;
+    renderChart(charts.gestern.svg, yesterdayHours);
+    renderDays();
+  }
+
+  function renderLegend(legend, hours) {
+    const sources = ['measured', 'model', 'forecast'].filter((source) => hours.some((hour) => hour.source === source));
     legend.hidden = !sources.length;
     legend.replaceChildren(...sources.map((source) => {
       const item = document.createElement('span');
@@ -2423,9 +2482,6 @@ function createOceanHistory() {
       item.textContent = text(source);
       return item;
     }));
-    byId('chartWrapGestern').hidden = !yesterdayHours.length;
-    renderChart(charts.gestern.svg, yesterdayHours);
-    renderDays();
   }
 
   function decorateCard(card, hour) {
@@ -2434,16 +2490,16 @@ function createOceanHistory() {
     if (oceanMissingIconVariant(hour)) card.querySelector('.hcard-icon').style.visibility = 'hidden';
     if (hour.temp == null) card.querySelector('.hcard-temp').textContent = '--';
     if (!hour.source) return;
-    const source = document.createElement('div');
-    source.className = 'history-source';
-    source.textContent = text(hour.source);
-    card.appendChild(source);
     if (hour.source !== 'forecast' && hour.rainAmount != null) {
       const amount = document.createElement('div');
       amount.className = 'hcard-rainProb';
       amount.textContent = hour.rainAmount + ' mm';
       card.appendChild(amount);
     }
+    const source = document.createElement('div');
+    source.className = 'history-source';
+    source.textContent = text(hour.source);
+    card.appendChild(source);
   }
 
   function restoreSelection() {
@@ -2611,7 +2667,8 @@ function createOceanHistory() {
     const strokes = [];
     function segment(a, b, i) {
       const source = a.isNow ? style(b) : b.isNow ? style(a) : a.source === b.source ? style(b) : null;
-      if (!source || b.at - a.at > OCEAN_HOUR) return;
+      const endSlot = b.isNow ? Math.floor(b.at / OCEAN_HOUR) * OCEAN_HOUR : b.at;
+      if (!source || endSlot - a.at > OCEAN_HOUR) return;
       const id = svgId + '-history-' + i;
       graph.push(`<path d="M ${x(a.at)} ${bottom} L ${x(a.at)} ${y(a.temp)} L ${x(b.at)} ${y(b.temp)} L ${x(b.at)} ${bottom} Z" fill="url(#${areaId})"/>`);
       strokes.push(`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x(a.at)}" x2="${x(b.at)}" y1="0" y2="0">` +
@@ -2653,8 +2710,9 @@ function createOceanHistory() {
     for (const point of points) {
       const source = style(point);
       const color = temperatureColor(point.temp);
+      const fill = source === 'forecast' ? 'none' : source === 'measured' ? color : 'var(--bg-primary)';
       graph.push(`<circle class="chart-dot ${source}" data-at="${point.at}" cx="${x(point.at)}" cy="${y(point.temp)}" r="4" ` +
-        `fill="${source === 'measured' ? color : 'var(--bg-primary)'}" stroke="${color}" stroke-width="2"${paths[source]}/>`);
+        `fill="${fill}" stroke="${color}" stroke-width="2"${source === 'model' ? paths.model : ''}/>`);
     }
     const marker = showForecast && svgId === charts.heute.svg;
     if (marker) {
@@ -2680,6 +2738,7 @@ function createOceanHistory() {
 }
 
 var oceanHistory = createOceanHistory();
+document.querySelector('.footer').textContent = 'Weather4Lox';
 // END OCEAN HISTORY
 // ===== BOOT =====
 var chartResizeObserver = new ResizeObserver(function(entries) {

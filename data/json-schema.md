@@ -50,6 +50,7 @@ Each grabber writes its own metadata section using its key (e.g. `"wetteronline"
 | `schemaVersion`| string | Schema version: `"v1.0"`                                     |
 | `observedAt`   | string\|null | Observation timestamp from the source (optional)        |
 | `stationID`    | string\|null | Weather station identifier (optional, e.g. WU)          |
+| `stationName`  | string\|null | WU PWS station display name from `neighborhood`, when supplied |
 
 ### Grabber Roles
 

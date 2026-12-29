@@ -6,6 +6,8 @@ const html = fs.readFileSync(path.join(__dirname, '../webfrontend/html/ocean.the
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 scripts.forEach((script) => new Function(script));
 const history = scripts[1].split('// OCEAN HISTORY\n')[1].split('// END OCEAN HISTORY')[0];
+const color = scripts[1].slice(scripts[1].indexOf('function temperatureColor('), scripts[1].indexOf('// ===== RENDER DAILY ====='));
+const german = JSON.parse(fs.readFileSync(path.join(__dirname, '../webfrontend/html/lang-de.json'), 'utf8')).theme;
 
 const current = '2026-10-25T13:40:00+01:00';
 const timezone = 'Europe/Berlin';
@@ -24,6 +26,7 @@ const hourly = [
 const forecast = [
   hour('2026-10-25T12:00:00+01:00'),
   hour('2026-10-25T14:00:00+01:00'),
+  hour('2026-10-25T15:00:00+01:00'),
   hour('2026-10-26T00:00:00+01:00')
 ];
 
@@ -42,14 +45,26 @@ function getTheme(search, status = 200, at = current) {
     constructor(...args) { super(...(args.length ? args : [at])); }
     static now() { return Date.parse(at); }
   }
-  const el = { style: {}, parentElement: {}, removeAttribute() {}, classList: { remove() {} } };
-  const setup = new Function('fetch', 'console', 'document', 'location', 'Date', scripts[0] + history + `
+  const el = { style: {}, parentElement: { clientWidth: 720 }, removeAttribute() {}, classList: { remove() {} } };
+  const svg = { ...el, setAttribute() {}, querySelectorAll: () => [], querySelector: () => ({}) };
+  const setup = new Function('fetch', 'console', 'document', 'location', 'Date', 'getComputedStyle', scripts[0] + color + history + `
     renderAll = function () {
       if (oceanHistory) oceanHistory.prepare(buildNowEntry(liveData.current, 'Now'));
     };
     return {
       load: loadAllData,
       getHours: () => ({ today: hourlyTodayRendered, tomorrow: hourlyTomorrowRendered }),
+      renderToday: (entries = hourlyTodayRendered) => {
+        oceanHistory.renderChart('tempChartHeute', entries);
+        return document.getElementById('tempChartHeute').innerHTML;
+      },
+      decorateCard: (card, hour) => oceanHistory.decorateCard(card, hour),
+      footer: (current, hourly, daily, theme) => {
+        processCurrentEnvelope(current);
+        processHourlyEnvelope(hourly);
+        processDailyEnvelope(daily);
+        return oceanFooter(oceanProviders, theme);
+      },
       calendar: oceanCalendar, rows: oceanHistoryRows, pastDays: oceanPastDays
     };`);
   const theme = setup(async (url) => {
@@ -59,7 +74,8 @@ function getTheme(search, status = 200, at = current) {
     assert.ok(Object.hasOwn(files, file), 'unexpected request: ' + url);
     return { status: responseStatus, ok: responseStatus === 200, url, json: async () => files[file] };
   }, { warn: (...args) => warnings.push(args) },
-  { getElementById: () => el, querySelector: () => el }, { search }, Clock);
+  { getElementById: (id) => id === 'tempChartHeute' ? svg : el, querySelector: () => el, createElement: () => ({}) },
+  { search }, Clock, () => ({ getPropertyValue: () => '' }));
   return { ...theme, requested, warnings };
 }
 
@@ -76,11 +92,25 @@ async function run() {
   const { today, tomorrow } = combined.getHours();
   assert.deepEqual(today.map((entry) => [entry.label, entry.source]), [
     ['02:00 UTC+02:00', 'measured'], ['02:00 UTC+01:00', 'model'], ['12:00', 'model'],
-    ['Now', undefined], ['14:00', 'forecast']
+    ['Now', undefined], ['14:00', 'forecast'], ['15:00', 'forecast']
   ]);
   assert.equal(today[0].rainAmount, null);
   assert.equal(today[1].rainAmount, 0);
+  const cardLines = [];
+  combined.decorateCard({ classList: { add() {} }, querySelector: () => ({ style: {} }),
+    appendChild: (line) => cardLines.push(line.textContent) }, today[1]);
+  assert.deepEqual(cardLines, ['0 mm', 'Model value']);
   assert.deepEqual(tomorrow.map((entry) => entry.label), ['00:00']);
+  const chart = combined.renderToday();
+  const forecastDots = [...chart.matchAll(/<circle class="chart-dot forecast"[^>]*>/g)];
+  assert.equal(forecastDots.length, 2);
+  for (const [dot] of forecastDots) {
+    assert.match(dot, /fill="none"/);
+    assert.doesNotMatch(dot, /stroke-dasharray/);
+  }
+  assert.match(chart, /class="history-line forecast"[^>]*stroke-dasharray="6 4"/);
+  assert.match(chart, /class="history-line model"[^>]*stroke-dasharray="1 4"/);
+  assert.doesNotMatch(combined.renderToday(today.filter((entry) => entry.label !== '12:00')), /class="history-line model"/);
   const observations = getTheme('?data=observations');
   await observations.load();
   assert.ok(observations.requested.includes('dailyobservations.json'));
@@ -90,9 +120,13 @@ async function run() {
   for (const status of [404, 500]) {
     const missing = getTheme('?data=both', status);
     await missing.load();
-    assert.deepEqual(missing.getHours().today.map((entry) => entry.label), ['Now', '14:00']);
+    assert.deepEqual(missing.getHours().today.map((entry) => entry.label), ['Now', '14:00', '15:00']);
     assert.equal(missing.warnings.length, status === 500 ? 2 : 0);
   }
+  const afterRollover = getTheme('?data=both', 200, '2026-10-25T14:00:00+01:00');
+  await afterRollover.load();
+  assert.deepEqual(afterRollover.getHours().today.slice(-3).map((entry) => [entry.label, entry.source]),
+    [['13:00', 'measured'], ['Now', undefined], ['15:00', 'forecast']]);
   const midnight = getTheme('?data=both', 200, '2026-10-26T00:15:00+01:00');
   await midnight.load();
   assert.deepEqual(midnight.getHours().today.map((entry) => entry.label), ['Now']);
@@ -114,6 +148,25 @@ async function run() {
   assert.deepEqual(combined.pastDays(combined.rows({ recorder: {}, dailyobservations: dailyRows },
     'dailyobservations'), '2026-10-25').map(([date, row]) => [date, row.hours, row.modelHours]),
   [['2026-10-24', 20, 3], ['2026-10-22', 24, 24]]);
+
+  const meteo = { openmeteo: { role: 'primary', grabberLabel: 'Open-Meteo' } };
+  const wu = { wunderground: { role: 'nearbyStation', stationName: 'Teststation', stationID: 'ITEST1' } };
+  const local = {
+    foshk: { role: 'localStation', grabberScript: 'grabber_foshk2.pl' },
+    loxone: { role: 'localStation', grabberScript: 'grabber_loxone.pl' }
+  };
+  const alternate = { brightsky: { role: 'primary', grabberLabel: 'Bright Sky' } };
+  const poweredBy = 'Weather4Lox • Powered by Open-Meteo';
+  assert.equal(combined.footer(meteo, meteo, meteo, german), poweredBy);
+  assert.equal(combined.footer({ ...meteo, ...wu }, meteo, meteo, german),
+    poweredBy + ' • verbessert durch WU PWS (Teststation)');
+  assert.equal(combined.footer({ ...meteo, ...local }, meteo, meteo, german),
+    poweredBy + ' • verbessert durch eine eigene Wetterstation (FOSHK/Loxone)');
+  assert.equal(combined.footer({ ...meteo, ...wu, ...local }, alternate, alternate, german),
+    poweredBy + ' • verbessert durch WU PWS (Teststation) und eine eigene Wetterstation (FOSHK/Loxone) • Vorhersage: Bright Sky');
+  assert.equal(combined.footer({ ...meteo, wunderground: { ...wu.wunderground, stationName: '' } },
+    meteo, meteo, german), poweredBy + ' • verbessert durch WU PWS (ITEST1)');
+  assert.equal(combined.footer({ airQuality: { role: 'airQuality', grabberLabel: 'AQ' } }, {}, {}, german), 'Weather4Lox');
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; });

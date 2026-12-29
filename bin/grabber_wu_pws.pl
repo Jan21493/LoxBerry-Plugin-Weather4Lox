@@ -253,6 +253,7 @@ $cur->{precipitation} = \%precipitation;
 
 # Add station information and metadata
 my $stationID = getValue($resCurrent, 'observations', 0, 'stationID');                             # station ID from WU data, e.g. ISCHLESW69
+my $stationName = getValue($resCurrent, 'observations', 0, 'neighborhood');
 my $obsTimeLocal = getValue($resCurrent, 'observations', 0, 'obsTimeLocal');                       # observation time in local time, e.g. 2026-03-16 00:44:29
 
 my $generatedAt = _epochToIso($fetchedAt, $timezone);
@@ -263,6 +264,7 @@ $envelope->{$grabberKey} = {
     grabberLabel    => $grabberLabel,
     grabberScript   => $grabberFile,
     stationID       => $stationID,
+    stationName     => $stationName,
     role            => "nearbyStation",
     schemaVersion   => "v1.0",
 };

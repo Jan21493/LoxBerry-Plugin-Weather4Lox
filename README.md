@@ -244,6 +244,9 @@ daily observations block. In `both`, the **Now** line separates recorded
 history from the forecast without changing the graph colors. Historical model
 values used to fill gaps are labeled separately from recordings, and the daily
 rows show how many hours are covered and whether they include model values.
+The footer credits the main weather service, any different forecast providers,
+and stations that contributed to current conditions. For Weather Underground,
+it shows the station name when available, otherwise the station ID.
 
 The observation views require recording to be enabled and the generated
 `hourlyobservations.json` and `dailyobservations.json` to be available next to
