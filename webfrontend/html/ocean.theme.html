@@ -2363,7 +2363,8 @@ function createOceanHistory() {
     await Promise.all(Object.entries(history).map(async ([key, state]) => {
       try {
         const response = await fetch(JSON_BASE + key + '.json', { cache: 'no-cache' });
-        if (response.status === 404) {
+        // No recording yet. Apache answers 403 if a link points to a file that does not exist
+        if (response.status === 404 || response.status === 403) {
           state.rows = [];
           state.generatedAt = null;
           state.error = false;

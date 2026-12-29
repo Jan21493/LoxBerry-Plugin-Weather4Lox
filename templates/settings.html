@@ -2064,6 +2064,20 @@
                                                         </td>
                                                     </tr>
                                                     <tr>
+                                                        <td width="25%">
+                                                            <label id="labelthemedata"><TMPL_VAR SETTINGS.LABEL_THEMEDATA></label>
+                                                        </td>
+                                                        <td width="50%">
+                                                            <TMPL_VAR THEMEDATA>
+                                                        </td>
+                                                        <td width="5%">
+                                                            &nbsp;
+                                                        </td>
+                                                        <td width="20%">
+                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_THEMEDATA></font>
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
                                                         <td colspan=4>
                                                         &nbsp;
                                                         </td>
@@ -2090,6 +2104,7 @@
                                     $('select[name=mode]').attr('data-mini','true');
                                     $('select[name=iconset]').attr('data-mini','true');
                                     $('select[name=themelang]').attr('data-mini','true');
+                                    $('select[name=themedata]').attr('data-mini','true');
 
                                     // Preview Link for theme and iconset
                                     function preview() {
@@ -2100,6 +2115,9 @@
                                             window.open(url, 'NewWindow');
                                         } else {
                                             var url = '/plugins/<TMPL_VAR LBPPLUGINDIR>/' + themeName + '.theme.html?mode=' + $('#mode').val() + '&iconset=' + $('#iconset').val() + '&lang=' + $('#themelang').val();
+                                            if ($('#themedata').val() !== 'forecast') {
+                                                url += '&data=' + $('#themedata').val();
+                                            }
                                             window.open(url, 'NewWindow');
                                         }
                                     }

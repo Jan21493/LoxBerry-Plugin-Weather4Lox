@@ -68,7 +68,9 @@ my $ok = eval {
         my $mode = $cfg->param('WEB.MODE') || 'system';
         my $iconset = $cfg->param('WEB.ICONSET');
         my $lang = $cfg->param('WEB.LANG');
+        my $data = $cfg->param('WEB.DATA') || 'forecast';
         my $themeurl = "./$theme.theme.html?mode=$mode&iconset=$iconset&lang=$lang";
+        $themeurl .= "&data=$data" if $data ne 'forecast';
         my $webpage = read_file("$lbptemplatedir/themes/new-style.theme.html");
         $webpage =~ s/<!--\$(.*?)-->/$1 eq 'themeurl' ? $themeurl : die "Unknown webpage template variable\n"/ge;
         eval {

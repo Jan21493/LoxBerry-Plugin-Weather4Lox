@@ -39,6 +39,8 @@ our $lbptemplatedir = $ENV{LOX_TEST_TEMPLATES};
 sub pluginversion { 'test' }
 sub lbversion { '4.0.0' }
 sub get_miniservers { () }
+sub plugindata { return }
+sub get_localip { '127.0.0.1' }
 sub readlanguage {
     my %lang;
     open my $fh, '<:raw', "$lbptemplatedir/lang/language_en.ini" or die $!;
@@ -149,6 +151,41 @@ subtest 'configuration of an older version' => sub {
     fixture($config, join '', grep { !/^(?:USEWEATHEROBS|CRON_OBS|SENDLX[HD])=/ } <$fh>);
     like(request('index.cgi', 'form=1'), qr/<select name="useweatherobs"/, 'server settings');
     is(choices(request('index.cgi', 'form=2'), 'lx[hd]', 1), '', 'nothing is selected');
+};
+
+subtest 'show the recorded values on the website' => sub {
+    copy("$root/config/weather4lox.cfg", $config) or die $!;
+    my $form = 'form=3&saveformdata3=1&theme=ocean&mode=dark&iconset=color&themelang=de';
+    my $data = sub { Config::Simple->new($config)->param('WEB.DATA') };
+    my $url  = sub {
+        open my $fh, '<', "$dir/webpage.html" or die $!;
+        my ($href) = do { local $/; <$fh> } =~ /location\.href = "([^"]*)"/;
+        return $href;
+    };
+    my $selected = sub { return join ' ', request('index.cgi', 'form=3') =~ /<option selected="selected" value="(forecast|both|observations)">/g };
+    my $base = './ocean.theme.html?mode=dark&iconset=color&lang=de';
+
+    is($selected->(), 'forecast', 'a new installation shows the forecast only');
+    for my $value (qw(both observations)) {
+        request('index.cgi', "$form&themedata=$value");
+        is($data->(), $value, "$value: saved");
+        is($url->(), "$base&data=$value", "$value: part of the URL");
+        is($selected->(), $value, "$value: shown again");
+    }
+    for my $value ('forecast', '', 'x%22%3E', "both%0A") {
+        request('index.cgi', "$form&themedata=$value");
+        is($data->(), 'forecast', "'$value': forecast is saved");
+        is($url->(), $base, "'$value': the URL is unchanged");
+    }
+
+    open my $fh, '<', "$root/config/weather4lox.cfg" or die $!;
+    fixture($config, join '', grep { !/^DATA=/ } <$fh>);
+    is($selected->(), 'forecast', 'configuration of an older version');
+
+    open $fh, '<', "$root/postinstall.sh" or die $!;
+    my $install = do { local $/; <$fh> };
+    like($install, qr{^ln -s \S+/$_\.json \S+/webfrontend/html/\S+/$_\.json }m, "$_.json is linked into the web folder")
+        for qw(hourlyobservations dailyobservations);
 };
 
 done_testing();
