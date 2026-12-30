@@ -28,6 +28,10 @@ my ($files, $cfg) = read_backup($backup, '4.21.0');
 is($files->{'weather4lox.cfg'}, $default, 'full configuration survives round trip');
 is($files->{'w4l-settings.json'}, $settings, 'pollen settings survive round trip');
 is($cfg->param('WEB.THEME'), 'ocean', 'import returns parsed configuration');
+for my $version ('5.0.1', '10.0.0') {
+    my ($older) = eval { read_backup($backup, $version) };
+    is($older && $older->{'weather4lox.cfg'}, $default, "backup of 4.20.1 can be imported in $version");
+}
 {
     my $saved_path = "$dir/saved.cfg";
     my $saved = Config::Simple->new($config_path);
@@ -100,7 +104,11 @@ rejects(with_content($default, $settings, sub {$_[0]{plugin} = 'another-plugin'}
 rejects(with_content($default, $settings, sub {$_[0]{format} = 3}),
     qr/manifest/, 'rejects unsupported format');
 rejects(with_content($default, $settings, sub {$_[0]{version} = '5.0.0'}),
-    qr/version/, 'rejects incompatible plugin version');
+    qr/version/, 'rejects backup of a newer plugin major version');
+rejects(with_content($default, $settings, sub {$_[0]{version} = '10.0.0'}),
+    qr/version/, 'compares major versions as numbers');
+rejects(with_content($default, $settings, sub {$_[0]{version} = 'unknown'}),
+    qr/version/, 'rejects invalid plugin version');
 rejects(with_content($default, $settings, sub {$_[0]{files}{'weather4lox.cfg'} = '0' x 64}),
     qr/checksum/, 'rejects modified configuration');
 rejects(with_content("[SERVER]\nGETDATA=1\n", $settings),
