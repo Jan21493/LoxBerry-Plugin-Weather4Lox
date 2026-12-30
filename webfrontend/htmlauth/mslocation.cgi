@@ -26,6 +26,7 @@ use CGI;
 use LWP::UserAgent;
 use utf8;
 use URI::Escape;
+use Encode qw(encode_utf8);
 use lib "$lbpbindir/lib";
 use Weather4Lox::Input qw(safe_name html_escape js_attr location_results);
 use warnings;
@@ -135,7 +136,8 @@ foreach my $ms (sort keys %miniservers) {
 
     if (@$decoded_json) {
       my $address = $decoded_json->[0]{address} // {};
-      $country = $address->{country} // $country;
+      # Character string, unlike the texts of the Miniserver, which are UTF-8 bytes
+      $country = encode_utf8($address->{country} // $country);
     }
   } 
 
