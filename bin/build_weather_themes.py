@@ -219,11 +219,6 @@ def display_logic(source, layout):
     ):
         if old in source:
             source = replace_once(source, old, new)
-    if layout in ("arctic", "desert"):
-        old = """'<div class="hcard-temp">' + Math.round(d.temp) + '&deg;</div>'"""
-        if old in source:
-            source = replace_once(source, old,
-                                 """'<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--') + '&deg;</div>'""")
     if layout == "arctic":
         for old, new in (
             ("document.getElementById('heroDesc').textContent = cWx.description || '--';",

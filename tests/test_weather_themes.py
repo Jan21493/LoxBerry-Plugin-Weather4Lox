@@ -98,9 +98,9 @@ class WeatherThemesTest(unittest.TestCase):
             self.assertIn(f'id="{wind_id}"', wind_card)
         self.assertNotIn('data-i18n="theme.wind"', wind_card)
         self.assertIn("""(d.rainAmount != null ? d.rainAmount : '--') + ' mm</span>""", desert)
-        for rendered in (arctic, desert):
-            self.assertIn("""'<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--')""", rendered)
         graphite = BUILDER.render(BUILDER.THEMES["graphite"])
+        for rendered in (arctic, desert, graphite):
+            self.assertIn("""'<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--')""", rendered)
         self.assertIn('id="statHumidity"', BUILDER.div_with_opening(graphite, '<div class="side-stats">'))
         self.assertNotIn('id="statHumidity"', BUILDER.div_with_opening(graphite, '<div class="extra-row" id="extraStatsRow">'))
 

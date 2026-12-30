@@ -127,15 +127,17 @@ if ($finished) {
 # Fill hours without a measurement with values of a weather model
 ##########################################################################
 
+# Position for the weather model, sunrise and sunset
+my ($latitude, $longitude) = @{ $envelope->{location} // {} }{qw(latitude longitude)};
+($latitude, $longitude) = map { scalar $pcfg->param("SERVER.$_") } qw(COORDLAT COORDLONG)
+    unless defined $latitude && defined $longitude;
+my $located = !grep { !defined || !/^-?\d+(?:\.\d+)?$/ } $latitude, $longitude;
+
 my @missing = missing_hours($finished ? [@$rows, $finished] : $rows, $now);
 my $missing = @missing;
 my $asked   = ref $state->{backfill} eq 'HASH' ? $state->{backfill} : {};
 if ($missing && ($fillNow || ($backfill && backfill_due($asked, $now, @missing)))) {
-    my $location = $envelope->{location} // {};
-    my ($latitude, $longitude) = @$location{qw(latitude longitude)};
-    ($latitude, $longitude) = map { scalar $pcfg->param("SERVER.$_") } qw(COORDLAT COORDLONG)
-        unless defined $latitude && defined $longitude;
-    if (grep { !defined || !/^-?\d+(?:\.\d+)?$/ } $latitude, $longitude) {
+    if (!$located) {
         LOGWARN "$missing hours are missing, but there are no coordinates to get them from Open-Meteo.";
     } else {
         # Saved first: if something fails here, the next run must not ask again
@@ -167,9 +169,10 @@ my $running = running_hour($state);
 unshift @$rows, $running if $running;
 
 my $generatedAt = _epochToIso($now, _systemTimezone());
+my $location = $located ? { latitude => $latitude, longitude => $longitude } : undef;
 my %data = (
-    hourlyobservations => hourly_observations($rows, $now, $hourlyMax),
-    dailyobservations  => daily_observations($rows, $now),
+    hourlyobservations => hourly_observations($rows, $now, $hourlyMax, $location),
+    dailyobservations  => daily_observations($rows, $now, $location),
 );
 for my $weatherKey (sort keys %data) {
     writeJsonFile($lbplogdir, $weatherKey, {

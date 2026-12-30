@@ -336,6 +336,26 @@ subtest 'output' => sub {
     ok($LXH_PERIODS[-1] <= 72 && $LXD_PERIODS[-1] <= KEEP_DAYS, 'periods are covered by the files');
 };
 
+subtest 'sun and moon' => sub {
+    my $vienna = { latitude => 48.21, longitude => 16.37 };
+    my @rows   = hours(at(2026, 6, 20, 0), at(2026, 6, 22, 0));
+    my $now    = at(2026, 6, 21, 23, 30);
+    my %night  = map { (localtime($_->{time}{epoch}))[2] => $_->{isNight} } @{ hourly_observations(\@rows, $now, 23, $vienna) };
+    is(join(' ', grep { $night{$_} } sort { $a <=> $b } keys %night), '0 1 2 3 4 21 22 23', 'night at the full hour');
+    is($night{12}, 0, 'day is 0, not missing');
+    my ($day) = grep { $_->{day} == 1 } @{ daily_observations(\@rows, $now, $vienna) };
+    my ($up, $down) = map { my ($h, $m) = split /:/; $h * 60 + $m } @$day{qw(sunrise sunset)};
+    ok(abs($up - (4 * 60 + 54)) <= 5 && abs($down - (20 * 60 + 58)) <= 5, "sunrise $day->{sunrise}, sunset $day->{sunset}");
+    # Full moon on 2026-06-30 at 01:57
+    for my $test ([at(2026, 6, 26), 'waxing'], [at(2026, 7, 4), 'waning']) {
+        my ($hour) = @{ hourly_observations([hours($test->[0], $test->[0] + 3600)], $test->[0], 0, $vienna) };
+        is($hour->{moon}{direction}, $test->[1], "$test->[1], $hour->{moon}{age} days old");
+    }
+    my ($unknown) = @{ hourly_observations(\@rows, $now, 0) };
+    ok(exists $unknown->{isNight} && !defined $unknown->{isNight}, 'no location: day or night is unknown');
+    is(daily_observations(\@rows, $now)->[0]{sunrise}, undef, 'no location: no sunrise');
+};
+
 subtest 'daylight saving time' => sub {
     for my $test (['2026-10-25', at(2026, 10, 25), at(2026, 10, 26), 25], ['2026-03-29', at(2026, 3, 29), at(2026, 3, 30), 23]) {
         my ($date, $from, $to, $hours) = @$test;
