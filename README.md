@@ -48,7 +48,7 @@ the selected ZIP (maximum 8 MiB) replaces the configuration and custom files
 with the same names; other existing custom files are kept. Shipped themes and
 language files are never overwritten.
 The importer checks the ZIP structure, allowed filenames, decompressed size,
-CRC, plugin identity, backup format, compatible plugin major version, SHA-256
+CRC, plugin identity, backup format, plugin major version (the same or an older one), SHA-256
 checksums, INI structure, operational settings, pollen JSON and custom theme
 and language files (UTF-8, theme HTML, JSON with `language`, INI structure)
 before writing. Archives from earlier versions without custom files can still

@@ -309,8 +309,9 @@ sub read_backup {
     die "Backup manifest does not match ZIP entries\n"
         unless join("\0", sort keys %{ $manifest->{files} }) eq join("\0", @content);
     my ($major) = $version =~ /^(\d+)\./;
-    die "Incompatible plugin version\n" unless defined $major
-        && ($manifest->{version} // '') =~ /^\Q$major\E\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/;
+    my ($backup_major) = ($manifest->{version} // '') =~ /^(\d+)\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/;
+    # Backups of older versions are accepted, an update keeps their configuration as well.
+    die "Incompatible plugin version\n" unless defined $major && defined $backup_major && $backup_major <= $major;
     for my $name (@content) {
         die "Backup checksum mismatch: $name\n"
             unless ($manifest->{files}{$name} // '') eq sha256_hex($files{$name});
