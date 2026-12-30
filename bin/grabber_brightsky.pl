@@ -34,8 +34,9 @@ use JSON::XS ();
 use File::Copy;
 use Getopt::Long;
 use Time::Piece;
-use Time::Local qw(timegm);
 use POSIX ();
+use lib "$lbpbindir/lib";
+use Weather4Lox::SunMoon qw(sun_times);
 
 require "$lbpbindir/grabber_utils.pl";
 require "$lbpbindir/weather4lox_log.pl";
@@ -168,44 +169,6 @@ sub bs_to_lox {
     return (3, "partly_cloudy") if $cloudCover <= 50;
     return (4, "cloudy")        if $cloudCover <= 86;
     return (5, "overcast");
-}
-
-# Sunrise and sunset as epoch for a local date (YYYY-MM-DD) and a position (sunrise equation, accuracy of a few minutes).
-# Returns (undef, undef) during polar night or midnight sun.
-my %sunTimesCache;
-sub sunTimes {
-    my ($date, $latitude, $longitude) = @_;
-    return @{$sunTimesCache{$date}} if exists $sunTimesCache{$date};
-    my @result = (undef, undef);
-
-    if (defined $date && $date =~ /^(\d{4})-(\d{2})-(\d{2})$/ && defined $latitude && defined $longitude) {
-        my $rad = atan2(1, 1) / 45;
-        my $jd  = timegm(0, 0, 12, $3, $2 - 1, $1) / 86400 + 2440587.5;
-        my $n   = POSIX::floor($jd - 2451545.0 + 0.5);
-        my $js  = $n - $longitude / 360;
-        my $m   = fmod360(357.5291 + 0.98560028 * $js);
-        my $c   = 1.9148 * sin($m * $rad) + 0.02 * sin(2 * $m * $rad) + 0.0003 * sin(3 * $m * $rad);
-        my $l   = fmod360($m + $c + 180 + 102.9372);
-        my $jt  = 2451545.0 + $js + 0.0053 * sin($m * $rad) - 0.0069 * sin(2 * $l * $rad);
-        my $dec = asin(sin($l * $rad) * sin(23.4397 * $rad));
-        my $cosw = (sin(-0.833 * $rad) - sin($latitude * $rad) * sin($dec)) / (cos($latitude * $rad) * cos($dec));
-        if ($cosw >= -1 && $cosw <= 1) {
-            my $w = atan2(sqrt(1 - $cosw * $cosw), $cosw) / $rad;
-            @result = map { int((($_ - 2440587.5) * 86400) + 0.5) } ($jt - $w / 360, $jt + $w / 360);
-        }
-    }
-    $sunTimesCache{$date} = \@result;
-    return @result;
-}
-
-sub fmod360 {
-    my ($x) = @_;
-    return $x - 360 * POSIX::floor($x / 360);
-}
-
-sub asin {
-    my ($x) = @_;
-    return atan2($x, sqrt(1 - $x * $x));
 }
 
 # Determine if it's nighttime based on time, sunrise and sunset (all epoch times), undef if unknown or daytime
@@ -419,7 +382,7 @@ if ( $current ) {
     $time{epoch}     = $currentEpoch;                                                              # cur_date     - is always in UNIX epoch time
 
     # sunrise / sunset are not provided by Bright Sky and calculated from the position
-    my ($sunriseEpoch, $sunsetEpoch) = sunTimes(_epochToIsoDate($currentEpoch, $timezone), $lat, $lon);
+    my ($sunriseEpoch, $sunsetEpoch) = sun_times(_epochToIsoDate($currentEpoch, $timezone), $lat, $lon);
 
     # wind, 10 minute average is the most current value, fall back to 30 or 60 minute averages
     my $windSpeed = firstValue($cur, 'wind_speed_10', 'wind_speed_30', 'wind_speed_60');
@@ -560,7 +523,7 @@ if ( $daily ) {
         $time{datetime} = $dtDay;
         $time{epoch}    = $dayEpoch;
 
-        my ($sunriseEpoch, $sunsetEpoch) = sunTimes($date, $lat, $lon);
+        my ($sunriseEpoch, $sunsetEpoch) = sun_times($date, $lat, $lon);
 
         my @temp     = grep { defined } map { getValue($_, 'temperature') } @hours;
         my @humidity = grep { defined } map { humidity($_) } @hours;
@@ -720,7 +683,7 @@ if ( $hourly ) {
             LOGDEB "Adding hourly forecast (hfc${hour}_...) for $dtHour (epoch: $hourEpoch).";
         }
 
-        my ($sunriseEpoch, $sunsetEpoch) = sunTimes($resHour->{_date}, $lat, $lon);
+        my ($sunriseEpoch, $sunsetEpoch) = sun_times($resHour->{_date}, $lat, $lon);
 
         # time
         my %time;

@@ -1464,7 +1464,7 @@ function renderHourStrip(containerId, dataArray) {
     card.innerHTML =
       '<div class="hcard-time mono">' + (d.isNow ? d.hour : d.hour + ':00') + '</div>' +
       '<img class="hcard-icon' + (shouldFlipIcon(d) ? ' flipped' : '') + '" src="' + resolveIcon(d.weatherCode, d.isNight, d.moonAge) + '" alt="">' +
-      '<div class="hcard-temp">' + Math.round(d.temp) + '&deg;</div>' +
+      '<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--') + '&deg;</div>' +
       (d.rainProb != null ? '<div class="hcard-rainProb">' + d.rainProb + '%</div>' : '');
 
     container.appendChild(card);
@@ -1657,7 +1657,7 @@ function selectHour(el, dataArray) {
 
 function updateSunTimesForActiveTab() {
   var day = selectedTab === 'morgen' ? liveData.daily[1] : liveData.current;
-  if (oceanHistory && selectedTab === 'gestern') day = null; // ocean history only
+  if (oceanHistory && selectedTab === 'gestern') day = oceanHistory.getYesterday(); // ocean history only
   document.getElementById('statSunrise').textContent = (day && day.sunrise) || '--:--';
   document.getElementById('statSunset').textContent = (day && day.sunset) || '--:--';
 }
@@ -2340,10 +2340,11 @@ function createOceanHistory() {
   const history = {
     hourlyobservations: { rows: [] }, dailyobservations: { rows: [] }
   };
-  let calendar, today, yesterday, tomorrow, now, yesterdayHours, days;
+  let calendar, today, yesterday, tomorrow, now, yesterdayHours, days = [];
+  const midnights = {}; // the hour after the last one of a tab, it ends the line of the chart
   let expandedDay = null;
   const controller = {
-    showForecast, forecast: [], load, prepare, renderHistory, decorateCard,
+    showForecast, forecast: [], load, prepare, getYesterday, renderHistory, decorateCard,
     restoreSelection, describeSelection, highlightSelection, switchTab, renderChart, redrawChart
   };
 
@@ -2416,9 +2417,11 @@ function createOceanHistory() {
         return hour;
       });
     }
+    nowEntry.plot = oceanTime(currentTime) >= now - OCEAN_HOUR;
+    // "Now" stands at the last full hour, like without observations
+    now = Math.floor(now / OCEAN_HOUR) * OCEAN_HOUR;
     nowEntry.at = now;
     nowEntry.label = text('now');
-    nowEntry.plot = oceanTime(currentTime) >= now - OCEAN_HOUR;
     hourlyTodayRendered = [...hours(past, today), nowEntry, ...hours(upcoming, today, true)];
     hourlyTomorrowRendered = hours(upcoming, tomorrow, true);
     yesterdayHours = hours(past, yesterday);
@@ -2438,6 +2441,14 @@ function createOceanHistory() {
       });
     }
     days = oceanPastDays(history.dailyobservations.rows, today);
+    midnights.gestern = hourlyTodayRendered[0];
+    midnights.heute = hourlyTomorrowRendered[0];
+    midnights.morgen = hours(upcoming, oceanDateOffset(today, 2), true)[0];
+  }
+
+  function getYesterday() {
+    const row = days.find(([date]) => date === yesterday);
+    return row && row[1];
   }
 
   function getHours(tab) {
@@ -2593,6 +2604,8 @@ function createOceanHistory() {
         bar.style.background = 'linear-gradient(90deg, ' + temperatureColor(low) + ', ' + temperatureColor(high) + ')';
       }
       const details = [
+        ['sunrise', 'Sunrise', 'sunrise', 'amber', entry.sunrise, ''],
+        ['sunset', 'Sunset', 'sunset', 'orange', entry.sunset, ''],
         ['average_temperature', 'Average temperature', 'thermometer', 'sky', entry.temperature?.avg, ' °C'],
         ['precipitation', 'Precipitation', 'cloud-rain', 'sky', entry.precipitation?.rainHigh, ' mm'],
         ['snow', 'Snow', 'snowflake', 'sky', entry.precipitation?.snowHigh, ' cm'],
@@ -2605,7 +2618,7 @@ function createOceanHistory() {
         ['uv_index', 'UV index', 'sun', 'amber', entry.uvIndex, '']
       ];
       const grid = row.querySelector('.drow-detail-grid');
-      grid.innerHTML = details.filter((detail) => Number.isFinite(detail[4])).map(([key, fallback, icon, color, value, unit]) =>
+      grid.innerHTML = details.filter(([, , , , value]) => Number.isFinite(value) || /^\d\d:\d\d$/.test(value)).map(([key, fallback, icon, color, value, unit]) =>
         dailyDetail(key, fallback, icon, color, value + unit, entry.wind?.avg?.speed, entry.wind?.max?.gust)).join('');
       if (grid.childElementCount) {
         row.tabIndex = 0;
@@ -2646,13 +2659,22 @@ function createOceanHistory() {
     const left = 60, right = width - 68, top = 28, bottom = height - 28;
     const chartHeight = bottom - top;
     const x = (at) => left + (at - from) / (to - from) * (right - left);
+    const tab = Object.keys(charts).find((key) => charts[key].svg === svgId);
     const points = list.filter((entry) => entry.plot !== false && Number.isFinite(entry.temp));
-    const min = Math.min(...points.map((entry) => entry.temp));
-    const max = Math.max(...points.map((entry) => entry.temp));
+    const midnight = midnights[tab];
+    const linePoints = midnight && midnight.at === to && midnight.plot !== false && Number.isFinite(midnight.temp)
+      ? [...points, midnight] : points;
+    const min = Math.min(...linePoints.map((entry) => entry.temp));
+    const max = Math.max(...linePoints.map((entry) => entry.temp));
     const span = Math.max(1, max - min);
     const y = (value) => bottom - (value - min) / span * chartHeight;
     const amountMode = chartPrecipMode[svgId] !== 'prob';
-    const precip = (entry) => entry.isNow ? null : amountMode ? entry.rainAmount : entry.rainProb;
+    const precip = (entry) => {
+      if (entry.isNow) return null;
+      if (amountMode) return entry.rainAmount;
+      // Rain that has fallen is certain
+      return entry.source === 'forecast' ? entry.rainProb : entry.rainAmount > 0 ? 100 : null;
+    };
     const precipMax = amountMode ? Math.max(1, Math.ceil(Math.max(0, ...list.map(precip).filter(Number.isFinite)))) : 100;
     const line = (x1, y1, x2, y2, attrs = '') =>
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${attrs}/>`;
@@ -2704,14 +2726,14 @@ function createOceanHistory() {
       const w = Math.max(0, x(Math.min(entry.at + OCEAN_HOUR, to)) - x(entry.at) - 2);
       graph.push(`<rect x="${x(entry.at) + 1}" y="${bottom - h}" width="${w}" height="${h}" fill="var(--sky)" opacity="0.35" rx="2"/>`);
     }
-    points.forEach((point, i) => {
-      if (i) segment(points[i - 1], point, i);
+    linePoints.forEach((point, i) => {
+      if (i) segment(linePoints[i - 1], point, i);
     });
     graph.push(...strokes);
     for (const point of points) {
       const source = style(point);
       const color = temperatureColor(point.temp);
-      const fill = source === 'forecast' ? 'none' : source === 'measured' ? color : 'var(--bg-primary)';
+      const fill = source === 'model' ? 'var(--bg-primary)' : color;
       graph.push(`<circle class="chart-dot ${source}" data-at="${point.at}" cx="${x(point.at)}" cy="${y(point.temp)}" r="4" ` +
         `fill="${fill}" stroke="${color}" stroke-width="2"${source === 'model' ? paths.model : ''}/>`);
     }
@@ -2722,7 +2744,6 @@ function createOceanHistory() {
     }
     svg.innerHTML = graph.join('');
     if (marker) svg.querySelector('.history-now-label').textContent = text('now');
-    const tab = Object.keys(charts).find((key) => charts[key].svg === svgId);
     const strip = byId(charts[tab].strip);
     svg.querySelectorAll('.chart-dot').forEach((dot) => {
       dot.addEventListener('click', () => {

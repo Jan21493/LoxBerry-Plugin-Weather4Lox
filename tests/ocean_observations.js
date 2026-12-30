@@ -37,7 +37,8 @@ function getTheme(search, status = 200, at = current) {
     'hourlyforecast.json': { hourlyforecast: forecast },
     'dailyforecast.json': { dailyforecast: [] },
     'hourlyobservations.json': { recorder: {}, hourlyobservations: hourly },
-    'dailyobservations.json': { recorder: {}, dailyobservations: [] },
+    'dailyobservations.json': { recorder: {}, dailyobservations: [
+      { time: time('2026-10-24T00:00:00+02:00'), hours: 24, modelHours: 0, sunrise: '07:57', sunset: '18:08' }] },
     'lang-en.json': {},
     'icons/naturalistic/icon_mapping.json': {}
   };
@@ -58,6 +59,8 @@ function getTheme(search, status = 200, at = current) {
         oceanHistory.renderChart('tempChartHeute', entries);
         return document.getElementById('tempChartHeute').innerHTML;
       },
+      setPrecipitation: (mode) => { chartPrecipMode.tempChartHeute = mode; },
+      getYesterday: () => oceanHistory.getYesterday(),
       decorateCard: (card, hour) => oceanHistory.decorateCard(card, hour),
       footer: (current, hourly, daily, theme) => {
         processCurrentEnvelope(current);
@@ -109,12 +112,24 @@ async function run() {
   const forecastDots = [...chart.matchAll(/<circle class="chart-dot forecast"[^>]*>/g)];
   assert.equal(forecastDots.length, 2);
   for (const [dot] of forecastDots) {
-    assert.match(dot, /fill="none"/);
+    assert.match(dot, /fill="hsl/);
     assert.doesNotMatch(dot, /stroke-dasharray/);
   }
   assert.match(chart, /class="history-line forecast"[^>]*stroke-dasharray="6 4"/);
   assert.match(chart, /class="history-line model"[^>]*stroke-dasharray="1 4"/);
   assert.doesNotMatch(combined.renderToday(today.filter((entry) => entry.label !== '12:00')), /class="history-line model"/);
+  const now = today.find((entry) => entry.isNow);
+  assert.equal(now.at, Date.parse('2026-10-25T13:00:00+01:00'), 'Now stands at the last full hour');
+  const lines = (svg) => [...svg.matchAll(/<line x1="([\d.]+)"[^>]*? x2="([\d.]+)"[^>]*class="history-line/g)];
+  const last = { ...today.at(-1), at: Date.parse('2026-10-25T23:00:00+01:00') };
+  assert.equal(Number(lines(combined.renderToday([...today, last])).at(-1)[2]), 720 - 68, 'the line ends at midnight');
+  assert.equal(lines(chart).length, 3, 'no line to midnight if hours are missing before');
+  const rainy = today.map((entry) => entry.label === '12:00' ? { ...entry, rainAmount: 0.3 } : entry);
+  combined.setPrecipitation('prob');
+  const probability = combined.renderToday(rainy);
+  assert.equal([...probability.matchAll(/<rect [^>]*height="124"/g)].length, 1, 'rain that has fallen: 100 %');
+  assert.equal([...probability.matchAll(/<rect /g)].length, 1, 'no bar for 0 mm');
+  assert.equal(combined.getYesterday().sunrise, '07:57', 'sun times of yesterday');
   const observations = getTheme('?data=observations');
   await observations.load();
   assert.ok(observations.requested.includes('dailyobservations.json'));
