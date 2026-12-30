@@ -225,7 +225,8 @@ if ($cgi->param('saveformdata3')) {
     if ( $emu_value ) {
         system("$lbpbindir/cloudemu.sh enable > /dev/null 2>&1");
     } else {
-        system("$lbpbindir/cloudemu.sh disable > /dev/null 2>&1");
+        my $dnsmasq = ($cgi->param('emudnsmasq') // '') =~ /^(keep|remove)$/ ? "--$1-dnsmasq" : '';
+        system("$lbpbindir/cloudemu.sh disable $dnsmasq > /dev/null 2>&1");
     }
 
     save($message);
@@ -1079,6 +1080,20 @@ if ($form eq "1" || !$form) {
     my $checkdnsmasq = LoxBerry::System::plugindata('DNSmasq');
     if (ref($checkdnsmasq) eq 'HASH' && $checkdnsmasq->{PLUGINDB_TITLE}) {
         $template->param(EMUWARNING => $L{'SETTINGS.ERR_DNSMASQ_PLUGIN'}) if $template;
+    } elsif (-e "/etc/dnsmasq.d/$lbpplugindir.conf") {
+        # The emulator is enabled: ask on disabling if dnsmasq is removed as well.
+        my $entries = `$lbpbindir/cloudemu.sh dnsmasq-entries 2>/dev/null` // '';
+        $template->param( EMUDNSMASQ => $cgi->popup_menu(
+            -name    => 'emudnsmasq',
+            -id      => 'emudnsmasq',
+            -values  => ['remove', 'keep'],
+            -labels  => {
+                'remove' => $L{'SETTINGS.LABEL_EMUDNSMASQ_REMOVE'},
+                'keep'   => $L{'SETTINGS.LABEL_EMUDNSMASQ_KEEP'},
+            },
+            -default => $entries eq '' ? 'remove' : 'keep',
+        ));
+        $template->param( EMUDNSMASQENTRIES => $cgi->escapeHTML($entries) );
     }
     # Cloudweather Emu
     my @values = ('0', '1' );
