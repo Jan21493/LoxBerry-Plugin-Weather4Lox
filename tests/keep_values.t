@@ -84,7 +84,7 @@ sub answers {
         uv_index => [(5) x 120], european_aqi => [(30) x 120],
     } }));
     fixture('api.weather.json', encode_json({ observations => [{ stationID => 'ITEST1', epoch => time(),
-        obsTimeLocal => '2026-01-01 12:00:00', humidity => 71, metric => { temp => $temp } }] }));
+        neighborhood => 'Test Station', obsTimeLocal => '2026-01-01 12:00:00', humidity => 71, metric => { temp => $temp } }] }));
 }
 
 # The weather service writes new files without the values of the other grabbers
@@ -154,6 +154,7 @@ sub check_kept {
     is($files->{dailyforecast}{dailyforecast}[1]{airQuality}{max}{ozone}, $ozone, "$name: air quality, daily");
     is($cur->{temperature}{air}, $temp // 10, "$name: temperature");
     is($cur->{humidity}, defined $temp ? 71 : 50, "$name: humidity");
+    is($files->{current}{wunderground}{stationName}, defined $temp ? 'Test Station' : undef, "$name: station name");
 }
 
 my $both = 'air-quality-api api.weather';

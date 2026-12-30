@@ -17,6 +17,7 @@ use POSIX qw(mktime strftime);
 use Scalar::Util qw(looks_like_number);
 use Exporter 'import';
 use Weather4Lox::Staleness qw(parse_generated_at);
+use Weather4Lox::SunMoon qw(sun_times moon_data);
 
 our @EXPORT_OK = qw(
     @LXH_PERIODS @LXD_PERIODS KEEP_DAYS
@@ -452,6 +453,12 @@ sub _time {
     return { datetime => $iso, epoch => $epoch };
 }
 
+# Sunrise and sunset (epoch) of the local day, undef without a location
+sub _sun {
+    my ($epoch, $location) = @_;
+    return sun_times(strftime('%Y-%m-%d', localtime($epoch)), @{ $location // {} }{qw(latitude longitude)});
+}
+
 # The first measured hour after an outage contains the precipitation of the whole outage, so the
 # values of the weather model for these hours must not be added to it.
 sub _without_doubled_rain {
@@ -468,14 +475,16 @@ sub _without_doubled_rain {
 }
 
 # hourlyobservations: hour 0 is the running hour, hour 1 the last complete one. Missing hours are
-# left out, so the number always says how long ago it was.
+# left out, so the number always says how long ago it was. $location (latitude, longitude) is needed
+# for day and night.
 sub hourly_observations {
-    my ($rows, $now, $max) = @_;
+    my ($rows, $now, $max, $location) = @_;
     my $current = $now - $now % HOUR;
     my @result;
     for my $row (sort { $b->{hour} <=> $a->{hour} } @{ _without_doubled_rain($rows) }) {
         my $hour = ($current - $row->{hour}) / HOUR;
         next if $hour < 0 || $hour > $max;
+        my ($sunrise, $sunset) = _sun($row->{hour}, $location);
         push @result, {
             hour           => $hour + 0,
             time           => _time($row->{hour}),
@@ -496,6 +505,9 @@ sub hourly_observations {
             uvIndex        => $row->{uv_max},
             cloudCover     => _round($row->{cloud_avg}, 0),
             weatherCode    => { weather4lox => $row->{code} },
+            # At the full hour, like in the forecasts
+            isNight        => defined $sunrise ? ($row->{hour} < $sunrise || $row->{hour} > $sunset ? 1 : 0) : undef,
+            moon           => moon_data($row->{hour}, 2),
         };
     }
     return \@result;
@@ -503,7 +515,7 @@ sub hourly_observations {
 
 # dailyobservations: day 0 is today up to now, day 1 yesterday
 sub daily_observations {
-    my ($rows, $now) = @_;
+    my ($rows, $now, $location) = @_;
     my %days;
     for my $row (@{ _without_doubled_rain($rows) }) {
         my $day = _days_between($row->{hour}, $now);
@@ -512,6 +524,8 @@ sub daily_observations {
     my @result;
     for my $day (sort { $a <=> $b } keys %days) {
         my @hours = @{ $days{$day} };
+        my ($sunrise, $sunset) = map { defined $_ ? strftime('%H:%M', localtime($_)) : undef }
+            _sun($hours[0]{hour}, $location);
         my %value;
         for my $column (@COLUMNS) {
             my %entry;
@@ -545,6 +559,8 @@ sub daily_observations {
             solarEnergy    => defined $value{solar_avg}{sum} ? _round($value{solar_avg}{sum} / 1000, 2) : undef,
             uvIndex        => $value{uv_max}{max},
             cloudCover     => _round($value{cloud_avg}{avg}, 0),
+            sunrise        => $sunrise,
+            sunset         => $sunset,
         };
     }
     return \@result;

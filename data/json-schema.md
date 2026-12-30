@@ -50,6 +50,7 @@ Each grabber writes its own metadata section using its key (e.g. `"wetteronline"
 | `schemaVersion`| string | Schema version: `"v1.0"`                                     |
 | `observedAt`   | string\|null | Observation timestamp from the source (optional)        |
 | `stationID`    | string\|null | Weather station identifier (optional, e.g. WU)          |
+| `stationName`  | string\|null | WU PWS station display name from `neighborhood`, when supplied |
 
 ### Grabber Roles
 
@@ -485,6 +486,8 @@ structure of the hourly and daily forecast with these differences:
 | `hours`, `modelHours` | daily | Hours with data, and how many of them come from the weather model |
 | `temperature.avg` | daily | Mean temperature |
 | `solarEnergy` | daily | Radiation in kWh/m2 |
+| `isNight` | hourly | 1 = night, 0 = day at the full hour, `null` if the position is unknown |
+| `sunrise`, `sunset` | daily | Calculated from the position, local time (`HH:MM`) |
 
 `precipitation.rainHigh` and `snowHigh` are the amounts of the hour or day.
 They are calculated from the increase of `rainToday` and `snowToday`. If a service has

@@ -16,7 +16,7 @@ use POSIX qw(mktime strftime tzset);
 my $root = "$FindBin::Bin/..";
 my $dir = tempdir(CLEANUP => 1);
 make_path(map { "$dir/$_" } qw(sdk/LoxBerry sdk/LWP sdk/Astro bin webfrontend/html/plugins/weather4lox));
-symlink("$root/bin/grabber_utils.pl", "$dir/bin/grabber_utils.pl") or die $!;
+symlink("$root/bin/$_", "$dir/bin/$_") or die $! for qw(grabber_utils.pl lib);
 for my $file (glob("$root/webfrontend/html/lang-*.json")) {
     my ($name) = $file =~ m{([^/]+)\z};
     symlink($file, "$dir/webfrontend/html/plugins/weather4lox/$name") or die $!;

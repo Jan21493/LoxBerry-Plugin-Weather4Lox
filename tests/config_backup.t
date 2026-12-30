@@ -372,6 +372,14 @@ sub import_request {
     like(read_file("$runtime/log/webpage.html"), qr{\./ocean\.theme\.html\?mode=system&iconset=naturalistic&lang=en},
         'CGI regenerates website redirect');
 
+    (my $with_data = $changed) =~ s/^DATA=forecast$/DATA=both/m;
+    ($headers, $payload) = import_request(with_content($with_data, $settings, undef, \@custom));
+    ok(decode_json($payload)->{ok}, 'configuration with observations on the website is imported');
+    like(read_file("$runtime/log/webpage.html"), qr{&lang=en&data=both"}, 'website redirect shows the observations');
+    (my $bad_data = $changed) =~ s/^DATA=forecast$/DATA=all/m;
+    ($headers, $payload) = import_request(with_content($bad_data, $settings, undef, \@custom));
+    like(decode_json($payload)->{error} // '', qr/Invalid website data/, 'unknown website data is rejected');
+
     ($headers, $payload) = import_request($backup);
     ok(decode_json($payload)->{ok}, 'disabled configuration imports successfully');
     ok(!-l "$runtime/system/cron/cron.01min/weather4lox", 'CGI disables data retrieval cron');

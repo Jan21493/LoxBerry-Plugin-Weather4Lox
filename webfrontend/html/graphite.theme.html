@@ -1603,7 +1603,7 @@ function renderHourStrip(containerId, dataArray) {
     card.innerHTML =
       '<div class="hcard-time mono">' + (d.isNow ? d.hour : d.hour + ':00') + '</div>' +
       '<img class="hcard-icon' + (shouldFlipIcon(d) ? ' flipped' : '') + '" src="' + resolveIcon(d.weatherCode, d.isNight, d.moonAge) + '" alt="">' +
-      '<div class="hcard-temp">' + Math.round(d.temp) + '&deg;</div>' +
+      '<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--') + '&deg;</div>' +
       (d.rainProb != null ? '<div class="hcard-rainProb">' + d.rainProb + '%</div>' : '');
 
     container.appendChild(card);

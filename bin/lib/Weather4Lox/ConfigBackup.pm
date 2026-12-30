@@ -108,6 +108,8 @@ sub validate_config {
             die "Invalid website setting: $key\n" unless $value =~ /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
         } elsif ($key eq 'WEB.MODE') {
             die "Invalid website mode\n" unless $value =~ /^(?:auto|system|dark|light)$/;
+        } elsif ($key eq 'WEB.DATA') {
+            die "Invalid website data\n" unless $value =~ /^(?:forecast|observations|both)?$/;
         } elsif ($key =~ /^SERVER\.SENDLX(H|D)$/) {
             my $periods = $1 eq 'H' ? qr/^(?:1|4|8|12|16|24|32|40|48)$/ : qr/^(?:1|2|3|5|7|14|30)$/;
             die "Invalid observation period\n" if grep { $_ !~ $periods } split /;/, $value, -1;

@@ -219,11 +219,6 @@ def display_logic(source, layout):
     ):
         if old in source:
             source = replace_once(source, old, new)
-    if layout in ("arctic", "desert"):
-        old = """'<div class="hcard-temp">' + Math.round(d.temp) + '&deg;</div>'"""
-        if old in source:
-            source = replace_once(source, old,
-                                 """'<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--') + '&deg;</div>'""")
     if layout == "arctic":
         for old, new in (
             ("document.getElementById('heroDesc').textContent = cWx.description || '--';",
@@ -255,9 +250,17 @@ def without_ocean_landscape(source):
     return source
 
 
-def render(theme):
-    source = (ROOT / "webfrontend/html/ocean.theme.html").read_text()
+def shared_source(source):
     source = without_ocean_landscape(source)
+    source = re.sub(r"^[ \t]*<!-- OCEAN HISTORY -->\n.*?^[ \t]*<!-- END OCEAN HISTORY -->\n",
+                    "", source, flags=re.M | re.S)
+    source = re.sub(r"^// OCEAN HISTORY\n.*?^// END OCEAN HISTORY\n", "", source, flags=re.M | re.S)
+    source = re.sub(r"^.*// ocean history only\n", "", source, flags=re.M)
+    return re.sub(r"/\* ocean history \*/.*?/\* end ocean history \*/ ?", "", source)
+
+
+def render(theme):
+    source = shared_source((ROOT / "webfrontend/html/ocean.theme.html").read_text())
     css = (ROOT / "templates/themes/tablet.css").read_text()
     css += "\n" + (ROOT / f"templates/themes/{theme['layout']}.css").read_text()
     if theme.get("style"):

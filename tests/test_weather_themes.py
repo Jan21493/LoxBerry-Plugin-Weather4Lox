@@ -1,5 +1,7 @@
 import importlib.util
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -10,6 +12,10 @@ SPEC.loader.exec_module(BUILDER)
 
 
 class WeatherThemesTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript tests")
+    def test_ocean_observations_data_modes(self):
+        subprocess.run(["node", ROOT / "tests/ocean_observations.js"], check=True)
+
     def test_theme_names(self):
         original = (ROOT / "webfrontend/html/ocean.theme.html").read_text()
         self.assertIn('name="title" content="Deep Ocean"', original)
@@ -29,7 +35,7 @@ class WeatherThemesTest(unittest.TestCase):
 
     def test_data_logic_and_parameters_are_preserved(self):
         original = (ROOT / "webfrontend/html/ocean.theme.html").read_text()
-        original = BUILDER.without_ocean_landscape(original)
+        original = BUILDER.shared_source(original)
         original_scripts = re.findall(r"<script>(.*?)</script>", original, re.S)
         for name, theme in BUILDER.THEMES.items():
             with self.subTest(theme=name):
@@ -92,9 +98,9 @@ class WeatherThemesTest(unittest.TestCase):
             self.assertIn(f'id="{wind_id}"', wind_card)
         self.assertNotIn('data-i18n="theme.wind"', wind_card)
         self.assertIn("""(d.rainAmount != null ? d.rainAmount : '--') + ' mm</span>""", desert)
-        for rendered in (arctic, desert):
-            self.assertIn("""'<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--')""", rendered)
         graphite = BUILDER.render(BUILDER.THEMES["graphite"])
+        for rendered in (arctic, desert, graphite):
+            self.assertIn("""'<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--')""", rendered)
         self.assertIn('id="statHumidity"', BUILDER.div_with_opening(graphite, '<div class="side-stats">'))
         self.assertNotIn('id="statHumidity"', BUILDER.div_with_opening(graphite, '<div class="extra-row" id="extraStatsRow">'))
 
