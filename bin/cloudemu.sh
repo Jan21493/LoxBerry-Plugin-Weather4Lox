@@ -37,6 +37,8 @@ function W4L_ROOT {
 # LoxBerry Bashlib reacts to the set ENVIRONMENT="terminal" to display output directly on the shell
 VERBOSE=0
 ACTION=""
+# What to do with dnsmasq on "disable": keep, remove or auto (see below)
+DNSMASQ_ON_DISABLE=auto
 
 for arg in "$@"; do
     case $arg in
@@ -47,12 +49,47 @@ for arg in "$@"; do
             export ADDTIME=1
             shift
             ;;
-        enable|disable)
+        --keep-dnsmasq)
+            DNSMASQ_ON_DISABLE=keep
+            shift
+            ;;
+        --remove-dnsmasq)
+            DNSMASQ_ON_DISABLE=remove
+            shift
+            ;;
+        enable|disable|dnsmasq-entries)
             ACTION=$arg
             shift
             ;;
     esac
 done
+
+# The configuration file exists only while the emulator is enabled.
+DNSMASQ_CONF="/etc/dnsmasq.d/$pluginname.conf"
+
+# Prints all dnsmasq settings that do not belong to Weather4Lox, e.g. for DNS or
+# DHCP. If there are any, dnsmasq is used for something else as well. A file that
+# cannot be read is listed too, so dnsmasq is kept in case of doubt.
+function DNSMASQ_ENTRIES {
+    local file
+    for file in /etc/dnsmasq.conf /etc/dnsmasq.d/*; do
+        case "$file" in
+            "$DNSMASQ_CONF"|*.dpkg-dist|*.dpkg-old|*.dpkg-new|*~|*'#') continue ;;
+        esac
+        [ -f "$file" ] || continue
+        if [ -r "$file" ]; then
+            sed -n -e '/^[[:space:]]*$/d' -e '/^[[:space:]]*#/d' -e "s|^[[:space:]]*|$file: |p" "$file"
+        else
+            echo "$file: ?"
+        fi
+    done
+}
+
+# Used by the settings page, does not write a log
+if [ "$ACTION" = dnsmasq-entries ]; then
+    DNSMASQ_ENTRIES
+    exit 0
+fi
 
 # ── LoxBerry Logging setup ────────────────────────────────────────────────────
 . $LBHOMEDIR/libs/bashlib/loxberry_log.sh
@@ -164,12 +201,6 @@ fi
 # Check for DNSMasq Plugin
 CHECKDNSMASQ=$(grep -c '"title" : "DNSmasq"' "$LBSDATA/plugindatabase.json")
 
-# The configuration file exists only while the emulator is enabled.
-DNSMASQ_CONF="/etc/dnsmasq.d/$pluginname.conf"
-# Exists if dnsmasq was already installed when the emulator was enabled. It then
-# belongs to the user and must not be removed together with the emulator.
-DNSMASQ_KEEP="$LBPCONFIG/$pluginname/dnsmasq_keep"
-
 # Enable DNSMasq Config
 case "$ACTION" in
 
@@ -189,13 +220,9 @@ case "$ACTION" in
 
         # 1. Install dnsmasq if not present
         if ! command -v dnsmasq > /dev/null 2>&1; then
-            rm -f "$DNSMASQ_KEEP"
             LOGINF "Installing dnsmasq for Cloud Emulator (this takes a moment)..."
             # Recommended before apt-get install
             W4L_ROOT dnsmasq-install
-        elif [ ! -e "$DNSMASQ_CONF" ]; then
-            LOGINF "dnsmasq is already installed. It will be kept when the emulator is disabled."
-            touch "$DNSMASQ_KEEP"
         fi
         
         # 2. enable and start dnsmasq in any case, even if it was already installed, to apply new configuration
@@ -261,6 +288,12 @@ case "$ACTION" in
   ;;
 
   disable)
+    # Without a decision of the user (e.g. when the plugin is uninstalled), dnsmasq
+    # is only removed if nothing else is configured.
+    if [ "$DNSMASQ_ON_DISABLE" = auto ]; then
+        DNSMASQ_OTHER=$(DNSMASQ_ENTRIES)
+        if [ -n "$DNSMASQ_OTHER" ]; then DNSMASQ_ON_DISABLE=keep; else DNSMASQ_ON_DISABLE=remove; fi
+    fi
     # Disable DNSMasq Config
     if [ $CHECKDNSMASQ -ge 1 ]; then
         LOGINF "Found installed DNSMasq Plugin. Will only remove Weather4Lox specific entries:"
@@ -271,12 +304,18 @@ case "$ACTION" in
         W4L_ROOT dnsmasq-restart
     elif [ ! -e "$DNSMASQ_CONF" ]; then
         LOGINF "The emulator was not enabled ($DNSMASQ_CONF does not exist). Leaving dnsmasq unchanged."
-    elif [ -e "$DNSMASQ_KEEP" ]; then
-        LOGINF "dnsmasq was installed before the emulator was enabled. Will only remove $DNSMASQ_CONF."
+    elif [ "$DNSMASQ_ON_DISABLE" = keep ]; then
+        LOGWARN "The dnsmasq service is kept. Only $DNSMASQ_CONF is removed."
+        # Also for the log of the uninstallation, the logs of the plugin are deleted then
+        echo "<WARNING> The dnsmasq service is kept. If you do not need it any more, remove it with: apt-get purge dnsmasq dnsmasq-base"
+        if [ -n "$DNSMASQ_OTHER" ]; then
+            LOGINF "It has settings that do not belong to Weather4Lox:"
+            PIPE_TO_LOG <<< "$DNSMASQ_OTHER"
+        fi
+        LOGINF "If you do not need it any more, remove it with: apt-get purge dnsmasq dnsmasq-base"
         W4L_ROOT dnsmasq-conf-remove
         LOGINF "Restarting dnsmasq service"
         W4L_ROOT dnsmasq-restart
-        rm -f "$DNSMASQ_KEEP"
     else
         LOGINF "No DNSMasq Plugin found. Removing standalone dnsmasq for Weather4Lox."
         LOGINF "This includes removing the Weather4Lox configuration and restoring any previous DNS settings."
@@ -343,7 +382,7 @@ case "$ACTION" in
   ;;
 
   *)
-    LOGERR "Usage: $0 [enable|disable] [--verbose]"
+    LOGERR "Usage: $0 [enable|disable [--keep-dnsmasq|--remove-dnsmasq]|dnsmasq-entries] [--verbose]"
     exit 3
   ;;
 

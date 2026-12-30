@@ -1951,6 +1951,28 @@
                                                             <font size="-1"><TMPL_VAR SETTINGS.HINT_CLOUDEMU></font>
                                                         </td>
                                                     </tr>
+<TMPL_IF EMUDNSMASQ>
+                                                    <tr id="rowemudnsmasq" style="display:none">
+                                                        <td width="25%">
+                                                            <label id="labelemudnsmasq"><TMPL_VAR SETTINGS.LABEL_EMUDNSMASQ></label>
+                                                        </td>
+                                                        <td width="50%">
+                                                            <fieldset>
+                                                                <TMPL_VAR EMUDNSMASQ>
+                                                            </fieldset>
+<TMPL_IF EMUDNSMASQENTRIES>
+                                                            <font size="-1"><TMPL_VAR SETTINGS.LABEL_EMUDNSMASQ_ENTRIES></font>
+                                                            <pre id="emudnsmasqentries" style="max-height:12em; overflow:auto; white-space:pre-wrap; font-size:small"><TMPL_VAR EMUDNSMASQENTRIES></pre>
+</TMPL_IF>
+                                                        </td>
+                                                        <td width="5%">
+                                                            &nbsp;
+                                                        </td>
+                                                        <td width="20%">
+                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_EMUDNSMASQ></font>
+                                                        </td>
+                                                    </tr>
+</TMPL_IF>
                                                     <tr>
                                                         <td width="25%">
                                                             <label id="labelemustale"><TMPL_VAR SETTINGS.LABEL_EMUSTALE></label>
@@ -2100,6 +2122,8 @@
 
                                     // Cloud Emu Testlink
                                     $( document ).on( 'change', '#emu', function ( e ) {
+                                        // Only present while the emulator is enabled
+                                        $('#rowemudnsmasq').toggle( $(this).val() === "0" );
                                         if ( $( "select[name=emu]" ).val()  === "1" ) {
                                             //alert("An!");
                                             $('#btntestcloudemu').removeClass('ui-disabled');

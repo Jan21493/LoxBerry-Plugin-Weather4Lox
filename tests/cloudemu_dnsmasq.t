@@ -11,7 +11,7 @@ use Test::More;
 my $root = tempdir(CLEANUP => 1);
 my $home = "$root/home";
 my $conf = "$root/dnsmasq.d/weather4lox.conf";
-my $keep = "$home/config/plugins/weather4lox/dnsmasq_keep";
+my $main = "$root/dnsmasq.conf";
 my $bin  = "$root/bin";
 
 sub put {
@@ -34,9 +34,8 @@ put("$bin/sudo", qq{#!/bin/sh\nshift\nexec "\$@"\n}, 0755);
 put("$home/libs/bashlib/loxberry_log.sh", <<'SH');
 declare -A ARRLOGS
 loadvariables() { :; }
-WRITE() { :; }
-for level in LOGDEB LOGINF LOGOK LOGWARN; do eval "$level() { :; }"; done
-LOGERR() { echo "ERROR: $*"; }
+WRITE() { echo "$*"; }
+for level in LOGDEB LOGINF LOGOK LOGWARN LOGERR; do eval "$level() { echo \"$level \$*\"; }"; done
 SH
 put("$home/bin/plugins/weather4lox/ownip.pl", "print '192.168.1.10';\n");
 put("$home/bin/plugins/weather4lox/weather4lox_log_bridge.pl",
@@ -60,55 +59,73 @@ close($in);
 $script =~ s/\r\n/\n/g;
 $script =~ s{^\. /etc/environment$}{:}m or die 'environment not found';
 $script =~ s{^PATH=".*"$}{PATH="$bin:/usr/bin:/bin"}m or die 'PATH not found';
-$script =~ s{/etc/dnsmasq\.d/}{$root/dnsmasq.d/}g;
+$script =~ s{/etc/dnsmasq\.}{$root/dnsmasq.}g;
 $script =~ s{command -v dnsmasq}{test -x "$bin/dnsmasq"}g;
 put("$home/bin/plugins/weather4lox/cloudemu.sh", $script, 0755);
 
 @ENV{qw(LBHOMEDIR LBPLOG LBPCONFIG LBSDATA)} = ($home, "$home/log/plugins", "$home/config/plugins", "$home/data/system");
 
 # Runs the script and returns the root actions for dnsmasq.
+my $output;
 sub emulator {
+    my @args = @_;
     unlink("$root/actions");
-    my $out = `bash "$home/bin/plugins/weather4lox/cloudemu.sh" $_[0] 2>&1`;
-    is($?, 0, "$_[0] succeeds") or diag($out);
+    $output = `bash "$home/bin/plugins/weather4lox/cloudemu.sh" @args 2>&1`;
+    is($?, 0, "@args succeeds") or diag($output);
     open(my $fh, '<', "$root/actions") or return '';
     return join(' ', grep { /^dnsmasq/ } map { chomp; $_ } <$fh>);
 }
 
 sub own_dnsmasq { put("$bin/dnsmasq", "#!/bin/sh\n", 0755) }
 
+my $kept    = 'dnsmasq-conf-remove dnsmasq-restart';
+my $removed = 'dnsmasq-conf-remove dnsmasq-stop dnsmasq-purge';
+# What Debian installs
+put($main, "# Configuration file for dnsmasq.\n#\n#port=5353\n\n  # indented comment\n");
+put("$root/dnsmasq.d/README", "# All files in this directory will be read by dnsmasq\n");
+
 plugins();
 own_dnsmasq();
-is(emulator('disable'), '', 'emulator never enabled: own dnsmasq is not touched');
-ok(-e "$bin/dnsmasq", 'own dnsmasq is still installed');
+is(emulator('disable'), '', 'emulator never enabled: dnsmasq is not touched');
+is(emulator('disable', '--remove-dnsmasq'), '', 'not even if the settings page sends "remove"');
+ok(-e "$bin/dnsmasq", 'dnsmasq is still installed');
 
-unlike(emulator('enable'), qr/dnsmasq-install/, 'own dnsmasq is used');
-ok(-e $conf, 'emulator is configured');
-emulator('enable');    # e.g. after a plugin update or a restart
-is(emulator('disable'), 'dnsmasq-conf-remove dnsmasq-restart', 'own dnsmasq: only the configuration is removed');
-ok(-e "$bin/dnsmasq" && !-e $conf, 'own dnsmasq is kept without the emulator configuration');
-ok(!-e $keep, 'marker is removed');
-
+# Only the emulator uses dnsmasq
 unlink("$bin/dnsmasq");
 like(emulator('enable'), qr/dnsmasq-install/, 'dnsmasq is installed for the emulator');
+emulator('enable');    # e.g. after a plugin update or a restart
+is(emulator('dnsmasq-entries'), '', 'listing the settings needs no root action');
+is($output, '', 'comments and the emulator configuration are no other settings');
+is(emulator('disable'), $removed, 'no other settings: dnsmasq is removed');
+ok(!-e "$bin/dnsmasq", 'dnsmasq is gone');
 emulator('enable');
-like(emulator('disable'), qr/dnsmasq-conf-remove dnsmasq-stop dnsmasq-purge/, 'dnsmasq of the emulator is removed');
-ok(!-e "$bin/dnsmasq", 'dnsmasq of the emulator is gone');
+is(emulator('disable', '--keep-dnsmasq'), $kept, 'the user keeps dnsmasq');
 
-own_dnsmasq();
+# dnsmasq is used for something else, no matter who installed it and when
+my %other = ($main => "#port=5353\n  dhcp-range=192.168.1.50,192.168.1.90\n",
+             "$root/dnsmasq.d/dhcp.conf" => "# my DHCP server\ndhcp-range=192.168.1.50,192.168.1.90\n");
+for my $file (sort keys %other) {
+    my $before = -e $file ? do { local (@ARGV, $/) = $file; <> } : undef;
+    emulator('enable');
+    put($file, $other{$file});
+    emulator('dnsmasq-entries');
+    is($output, "$file: dhcp-range=192.168.1.50,192.168.1.90\n", 'other settings are listed');
+    is(emulator('disable'), $kept, 'other settings: dnsmasq is kept');
+    like($output, qr/dhcp-range/, 'the settings are in the log');
+    like($output, qr/^<WARNING> The dnsmasq service is kept/m, 'hint for the uninstallation');
+    ok(-e "$bin/dnsmasq" && !-e $conf, 'only the emulator configuration is gone');
+    emulator('enable');
+    is(emulator('disable', '--remove-dnsmasq'), $removed, 'the user removes dnsmasq');
+    defined $before ? put($file, $before) : unlink($file);
+}
 emulator('enable');
-unlink("$bin/dnsmasq");    # the user removes the own dnsmasq while the emulator is enabled
-emulator('enable');
-like(emulator('disable'), qr/dnsmasq-purge/, 'dnsmasq installed again by the emulator is removed');
-
-own_dnsmasq();
-put($conf, "192.168.1.10\n");    # enabled by an older version, origin of dnsmasq unknown
-like(emulator('disable'), qr/dnsmasq-purge/, 'enabled by an older version: as before');
+put("$root/dnsmasq.d/$_", "dhcp-range=192.168.1.50,192.168.1.90\n") for qw(dhcp.conf.dpkg-old dhcp.conf~);
+is(emulator('disable'), $removed, 'files that dnsmasq does not read are ignored');
 
 own_dnsmasq();
 plugins('DNSmasq');
 is(emulator('enable'), 'dnsmasq-conf-plugin dnsmasq-restart', 'DNSmasq plugin: enable as before');
-is(emulator('disable'), 'dnsmasq-conf-remove dnsmasq-restart', 'DNSmasq plugin: disable as before');
+is(emulator('disable'), $kept, 'DNSmasq plugin: disable as before');
 ok(-e "$bin/dnsmasq", 'DNSmasq plugin: dnsmasq is kept');
 
 done_testing();
