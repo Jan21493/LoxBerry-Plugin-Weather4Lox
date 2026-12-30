@@ -119,6 +119,10 @@ my $postroot = read_file("$root/postroot.sh");
 like($postroot, qr{install -o root -g root -m 0755 "\$W4L_SBIN_SRC" "\$W4L_SBIN_DIR/w4l-root"},
     'postroot installs the helper root-owned');
 like($postroot, qr{W4L_SBIN_DIR="\$ARGV5/sbin/plugins/weather4lox"}, 'postroot target matches the sudoers path');
+# LoxBerry runs postroot.sh after postupgrade.sh, so the helper is missing there.
+like($postroot, qr{"Installing root helper w4l-root".*runuser -u loxberry -- "\$ARGV5/bin/plugins/\$ARGV3/cloudemu\.sh" enable}s,
+    'postroot re-enables the emulator as loxberry after the helper is installed');
+unlike(read_file("$root/postupgrade.sh"), qr{cloudemu\.sh"? enable}, 'postupgrade does not need the helper');
 like(read_file("$root/uninstall/uninstall"), qr{sbin/plugins/REPLACELBPPLUGINDIR/w4l-root},
     'uninstall removes the helper');
 

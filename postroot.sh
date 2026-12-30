@@ -169,6 +169,18 @@ if [ -d "$W4L_LOGDIR" ] && [ ! -L "$W4L_LOGDIR" ]; then
       ! -user loxberry -exec chown -h loxberry:loxberry {} +
 fi
 
+# Re-enable the Cloud Emulator if it was enabled before an upgrade. This needs the root
+# helper from above, so it cannot be done in postupgrade.sh, which runs before this script.
+# The config is only searched for the value and cloudemu.sh runs as loxberry, because
+# loxberry can write to both files.
+W4L_CFG="$ARGV5/config/plugins/$ARGV3/weather4lox.cfg"
+if [ -f "$W4L_CFG" ] && sed -n '/^\[SERVER\]/,/^\[/p' "$W4L_CFG" | grep -qE '^EMU="?1"?[[:space:]]*$'; then
+  echo "<INFO> Re-enabling Cloud Weather Emulator after upgrade"
+  if ! /sbin/runuser -u loxberry -- "$ARGV5/bin/plugins/$ARGV3/cloudemu.sh" enable; then
+    echo "<WARNING> Cloud Emulator could not be enabled - check DNS configuration manually"
+  fi
+fi
+
 if [ $INSTALL_ERRORS -gt 0 ]; then
   echo "<ERROR> POSTROOT completed with $INSTALL_ERRORS error(s). Some features may not work correctly."
 else

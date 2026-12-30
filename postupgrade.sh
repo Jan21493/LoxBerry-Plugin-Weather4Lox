@@ -193,20 +193,8 @@ restore_frontend_files "$ARGV5/templates/plugins/$ARGV3/lang" yes \
 echo "<INFO> Remove temporary folders"
 rm -r "/tmp/${ARGV1}_upgrade"
 
-# Read config, explicitly export/set LBHOMEDIR from ARGV5 as a fallback:
-LBHOMEDIR="${LBHOMEDIR:-$ARGV5}"
-if [ -f "${ARGV5}/config/plugins/${ARGV3}/weather4lox.cfg" ]; then
-    . "${LBHOMEDIR}/libs/bashlib/iniparser.sh"
-    iniparser "${ARGV5}/config/plugins/${ARGV3}/weather4lox.cfg" "SERVER"
-fi
-
-# Re-enable Cloud Emulator if it was enabled before upgrade
-if [ "${SERVEREMU:-0}" -eq 1 ]; then
-    echo "<INFO> Re-enabling Cloud Weather Emulator after upgrade"
-    if ! "$ARGV5/bin/plugins/$ARGV3/cloudemu.sh" enable; then
-        echo "<WARNING> Cloud Emulator could not be enabled - check DNS configuration manually"
-    fi
-fi
+# The Cloud Emulator is re-enabled in postroot.sh: it needs the root helper, which is
+# installed there, after this script.
 
 echo "<INFO> POSTUPGRADE script completed!"
 # Exit with Status 0
