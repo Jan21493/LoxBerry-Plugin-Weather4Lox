@@ -68,7 +68,9 @@ function getTheme(search, status = 200, at = current) {
         processDailyEnvelope(daily);
         return oceanFooter(oceanProviders, theme);
       },
-      calendar: oceanCalendar, rows: oceanHistoryRows, pastDays: oceanPastDays
+      calendar: oceanCalendar, rows: oceanHistoryRows, pastDays: oceanPastDays,
+      dayWeather: (entry, lang) => { liveData.lang = lang; return oceanDayWeather(entry); },
+      dayDetails: (entry) => oceanDayDetails(entry).map(([key, , , color, value, unit]) => [key, color, value + unit])
     };`);
   const theme = setup(async (url) => {
     const file = url.slice(2);
@@ -167,6 +169,24 @@ async function run() {
   assert.deepEqual(combined.pastDays(combined.rows({ recorder: {}, dailyobservations: dailyRows },
     'dailyobservations'), '2026-10-25').map(([date, row]) => [date, row.hours, row.modelHours]),
   [['2026-10-24', 20, 3], ['2026-10-22', 24, 24]]);
+
+  // Weather of a day in the language of the theme, otherwise as recorded
+  const rainyDay = { weatherCode: { weather4lox: 'overcast_rain_1', description: 'Recorded text' } };
+  assert.deepEqual(combined.dayWeather(rainyDay, { weather_descriptions: { overcast_rain_1: 'Leichter Regen' } }),
+    ['overcast_rain_1', 'Leichter Regen']);
+  assert.deepEqual(combined.dayWeather(rainyDay, {}), ['overcast_rain_1', 'Recorded text']);
+  assert.deepEqual(combined.dayWeather({ weatherCode: { weather4lox: 'clear' } },
+    { weather_descriptions: { clear: 'Sonnig, Klar', clear_day: 'Sonnig' } }), ['clear', 'Sonnig']);
+  assert.deepEqual(combined.dayWeather({}, {}), [undefined, ''], 'recorded before the weather code was added');
+  // Snow is only shown for days with frost
+  const cold = { temperature: { min: { air: -0.1 }, avg: 1 }, precipitation: { rainHigh: 2, snowHigh: 0.5 } };
+  assert.deepEqual(combined.dayDetails(cold), [['average_temperature', 'emerald', '1 °C'],
+    ['precipitation', 'sky', '2 mm'], ['snow', 'text-primary', '0.5 cm']]);
+  for (const air of [0, 3, null]) {
+    assert.ok(!combined.dayDetails({ ...cold, temperature: { min: { air } } }).some(([key]) => key === 'snow'));
+  }
+  assert.equal(german.snow, 'Schnee');
+  assert.equal(german.unit_hours, 'h');
 
   const meteo = { openmeteo: { role: 'primary', grabberLabel: 'Open-Meteo' } };
   const wu = { wunderground: { role: 'nearbyStation', stationName: 'Teststation', stationID: 'ITEST1' } };
