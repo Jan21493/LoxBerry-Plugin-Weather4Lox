@@ -189,6 +189,7 @@ html.light .hcard.is-night.selected { background: linear-gradient(135deg, #a8c9d
     position: absolute; inset: 0; margin: 0; padding: 0;
     display: none; flex-direction: column; min-height: 0;
   }
+  .coastal-hour-rail[data-active-tab="gestern"] .coastal-hours-gestern,
   .coastal-hour-rail[data-active-tab="heute"] .coastal-hours-heute,
   .coastal-hour-rail[data-active-tab="morgen"] .coastal-hours-morgen { display: flex; }
   .coastal-hour-rail .hour-strip-title { flex-shrink: 0; }
@@ -209,6 +210,11 @@ html.light .hcard.is-night.selected { background: linear-gradient(135deg, #a8c9d
   .coastal-hour-rail .hcard-rainProb {
     grid-column: 2; grid-row: 2; flex-direction: row; gap: 4px;
   }
+  .coastal-hour-rail .history-card .hcard-time { white-space: normal; }
+  /* Without hours, the rail still tells why. */
+  .page.history-no-hours .hero-section { display: block; }
+  .page.history-no-hours .cur-layout > .hero, .page.history-no-hours .cur-layout > .side-stats { display: none; }
+  .page.history-no-hours .coastal-hour-rail { grid-column: 1 / -1; min-height: 110px; }
 }
 .hero-inline-stats #statPrecip { font-size: 1.1rem; white-space: nowrap; }
 .wind-card .hero-wind-group, .wind-card #heroWindMessage { margin-top: 0 !important; }

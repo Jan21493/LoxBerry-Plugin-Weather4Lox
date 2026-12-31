@@ -14,7 +14,9 @@ SPEC.loader.exec_module(BUILDER)
 class WeatherThemesTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript tests")
     def test_ocean_observations_data_modes(self):
-        subprocess.run(["node", ROOT / "tests/ocean_observations.js"], check=True)
+        for name in ("ocean", *BUILDER.THEMES):
+            with self.subTest(theme=name):
+                subprocess.run(["node", ROOT / "tests/ocean_observations.js", name], check=True)
 
     def test_theme_names(self):
         original = (ROOT / "webfrontend/html/ocean.theme.html").read_text()
@@ -35,7 +37,7 @@ class WeatherThemesTest(unittest.TestCase):
 
     def test_data_logic_and_parameters_are_preserved(self):
         original = (ROOT / "webfrontend/html/ocean.theme.html").read_text()
-        original = BUILDER.shared_source(original)
+        original = BUILDER.without_ocean_landscape(original)
         original_scripts = re.findall(r"<script>(.*?)</script>", original, re.S)
         for name, theme in BUILDER.THEMES.items():
             with self.subTest(theme=name):
@@ -103,6 +105,18 @@ class WeatherThemesTest(unittest.TestCase):
             self.assertIn("""'<div class="hcard-temp">' + (d.temp != null ? d.temp.toFixed(1) : '--')""", rendered)
         self.assertIn('id="statHumidity"', BUILDER.div_with_opening(graphite, '<div class="side-stats">'))
         self.assertNotIn('id="statHumidity"', BUILDER.div_with_opening(graphite, '<div class="extra-row" id="extraStatsRow">'))
+
+    def test_observations_in_all_themes(self):
+        for name, theme in BUILDER.THEMES.items():
+            with self.subTest(theme=name):
+                rendered = BUILDER.render(theme)
+                self.assertLess(rendered.index(".hcard.history-card {"), rendered.index("/* Shared tablet-first"),
+                                "the styles of the theme come last")
+                self.assertIn(".history-card .history-source { display: none; }", rendered)
+                self.assertIn('data-tab="gestern"', rendered)
+        coastal = BUILDER.render(BUILDER.THEMES["coastal"])
+        self.assertIn("['gestern', 'heute', 'morgen'].map", coastal)
+        self.assertIn('.coastal-hour-rail[data-active-tab="gestern"] .coastal-hours-gestern', coastal)
 
     def test_template_drift_is_not_silent(self):
         with self.assertRaises(ValueError):

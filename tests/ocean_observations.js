@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '../webfrontend/html/ocean.theme.html'), 'utf8');
+const name = process.argv[2] || 'ocean';
+const html = fs.readFileSync(path.join(__dirname, '../webfrontend/html/' + name + '.theme.html'), 'utf8');
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 scripts.forEach((script) => new Function(script));
 const history = scripts[1].split('// OCEAN HISTORY\n')[1].split('// END OCEAN HISTORY')[0];
@@ -102,7 +103,7 @@ async function run() {
   assert.equal(today[0].rainAmount, null);
   assert.equal(today[1].rainAmount, 0);
   const cardLines = [];
-  combined.decorateCard({ classList: { add() {} }, querySelector: () => ({ style: {} }),
+  combined.decorateCard({ classList: { add() {} }, querySelector: () => ({ style: {}, remove() {} }),
     appendChild: (line) => cardLines.push(line.textContent) }, today[1]);
   assert.deepEqual(cardLines, ['0 mm', 'Model value']);
   assert.deepEqual(tomorrow.map((entry) => entry.label), ['00:00']);
