@@ -486,6 +486,8 @@ structure of the hourly and daily forecast with these differences:
 | `hours`, `modelHours` | daily | Hours with data, and how many of them come from the weather model |
 | `temperature.avg` | daily | Mean temperature |
 | `solarEnergy` | daily | Radiation in kWh/m2 |
+| `precipitation.hours` | daily | Hours with rain or snow, `null` if the precipitation is unknown |
+| `weatherCode` | daily | `weather4lox`, `description` and `metar`, calculated from the hours of the day (see below) |
 | `isNight` | hourly | 1 = night, 0 = day at the full hour, `null` if the position is unknown |
 | `sunrise`, `sunset` | daily | Calculated from the position, local time (`HH:MM`) |
 
@@ -493,6 +495,19 @@ structure of the hourly and daily forecast with these differences:
 They are calculated from the increase of `rainToday` and `snowToday`. If a service has
 no daily amount, `rain1hr`, `snow1hr` or `rainRate` are applied to the time since the
 last sample, e.g. 6 mm/h for 10 minutes are 1 mm.
+
+`weatherCode` of a day is the first of these that applies:
+
+1. Hail, thunderstorm or freezing rain, if an hour has such a code (freezing rain: only
+   with a measurable amount)
+2. Rain, sleet or snow, if there is at least 1 mm (of water) or precipitation in at
+   least 3 hours. Rain in less than 3 hours is a shower. The intensity depends on the
+   amount of the day and of the wettest hour: 5 mm or 2.5 mm/h are moderate, 20 mm or
+   10 mm/h heavy (snow: 3 cm or 1 cm/h, 10 cm or 3 cm/h)
+3. `wind`, if the wind reaches 62 km/h or a gust 75 km/h
+4. `fog`, if most of the hours with daylight have fog
+5. The mean cloud cover of the hours with daylight: up to 10 % `clear`, 25 % `fair`,
+   50 % `partly_cloudy`, 86 % `cloudy`, otherwise `overcast`
 
 The hours are stored in the SQLite table `hours` in `observations.db` in the data
 folder of the plugin (31 days). `datatoloxone.pl` sends the summaries `lxhN` (running

@@ -11,7 +11,8 @@ use FindBin;
 use POSIX qw(mktime strftime);
 use lib "$FindBin::Bin/../bin/lib";
 use Weather4Lox::Observations qw(@LXH_PERIODS @LXD_PERIODS KEEP_DAYS add_sample running_hour open_db store_hours
-    load_hours missing_hours backfill_due history_url model_hours hourly_observations daily_observations summary);
+    load_hours missing_hours backfill_due history_url model_hours hourly_observations daily_observations
+    day_weather_code summary);
 
 $ENV{TZ} = 'Europe/Berlin';
 POSIX::tzset();
@@ -354,6 +355,69 @@ subtest 'sun and moon' => sub {
     my ($unknown) = @{ hourly_observations(\@rows, $now, 0) };
     ok(exists $unknown->{isNight} && !defined $unknown->{isNight}, 'no location: day or night is unknown');
     is(daily_observations(\@rows, $now)->[0]{sunrise}, undef, 'no location: no sunrise');
+};
+
+subtest 'weather of a day' => sub {
+    my $midnight = at(2026, 6, 21);
+    my ($sunrise, $sunset) = ($midnight + 5 * 3600, $midnight + 21 * 3600);
+    # 24 hours, "8-10" => {...} changes some of them
+    my $day = sub {
+        my ($all, %some) = @_;
+        my @hours = map { { hour => $midnight + $_ * 3600, model => 0, rain => 0, %$all } } 0 .. 23;
+        for my $range (keys %some) {
+            my ($from, $to) = split /-/, $range;
+            $hours[$_] = { %{ $hours[$_] }, %{ $some{$range} } } for $from .. $to // $from;
+        }
+        return \@hours;
+    };
+    my $code = sub { return day_weather_code($day->(@_), $sunrise, $sunset) };
+
+    is($code->({ cloud_avg => $_->[0] }), $_->[1], "$_->[0] % clouds: $_->[1]")
+        for [10, 'clear'], [25, 'fair'], [50, 'partly_cloudy'], [86, 'cloudy'], [87, 'overcast'];
+    is($code->({ cloud_avg => 0 }, '0-4' => { cloud_avg => 100 }, '21-23' => { cloud_avg => 100 }), 'clear',
+        'clouds at night do not count');
+    is(day_weather_code([@{ $day->({ cloud_avg => 100 }) }[0 .. 2]], $sunrise, $sunset), 'overcast', 'today before sunrise');
+    is(day_weather_code($day->({ cloud_avg => 0 }, '0-15' => { cloud_avg => 100 })), 'cloudy', 'no location: all hours');
+    is($code->({ code => $_ }), $_, "no cloud cover, hours with $_") for qw(clear fair partly_cloudy cloudy overcast);
+    is($code->({ rain => undef }), 'no_data', 'nothing is known');
+
+    is($code->({ cloud_avg => 60 }, '8-9' => { rain => 0.3 }), 'cloudy', 'a few drops are no rainy day');
+    is($code->({ cloud_avg => 60 }, '8-10' => { rain => 0.2 }), 'cloudy_rain_1', 'light rain for 3 hours');
+    is($code->({ cloud_avg => 60 }, '8-9' => { rain => 0.5 }), 'cloudy_shower_1', 'short rain is a shower');
+    is($code->({ cloud_avg => 0 }, 8 => { rain => 3 }), 'cloudy_shower_2', '3 mm in an hour, no rain without clouds');
+    is($code->({ cloud_avg => 100 }, '8-17' => { rain => 0.5 }), 'overcast_rain_2', '5 mm in 10 hours');
+    is($code->({ cloud_avg => 60 }, '0-19' => { rain => 1 }), 'overcast_rain_3', 'heavy rain has no symbol with sun');
+    is($code->({ rain => undef }, '8-10' => { rain => 0.2 }), 'overcast_rain_1', 'rain, clouds unknown');
+
+    is($code->({ cloud_avg => 100, rain => undef }, '8-11' => { snow => 0.5 }), 'overcast_snow_1', 'snow without rain');
+    is($code->({ cloud_avg => 100 }, '8-11' => { snow => 1.4, rain => 2 }), 'overcast_snow_2', 'the rain is melted snow');
+    is($code->({ cloud_avg => 100 }, '8-11' => { snow => 3 }), 'overcast_snow_3', 'heavy snow');
+    is($code->({ cloud_avg => 100 }, '8-11' => { snow => 0.35, rain => 1 }), 'overcast_sleet_1', 'rain and snow');
+
+    is($code->({ cloud_avg => 60 }, 16 => { code => 'overcast_thunderstorm_2', rain => 4 }), 'cloudy_thunderstorm_2', 'thunderstorm');
+    is($code->({ cloud_avg => 60 }, 16 => { code => 'overcast_thunderstorm_3' }, 17 => { code => 'cloudy_thunderstorm_1' }),
+        'overcast_thunderstorm_3', 'the strongest one');
+    is($code->({ cloud_avg => 60 }, 16 => { code => 'overcast_hail_2' }, 17 => { code => 'overcast_thunderstorm_1' }),
+        'overcast_hail_2', 'hail');
+    is($code->({ cloud_avg => 100 }, 6 => { code => 'overcast_freezingrain_1', rain => 0.1 }), 'overcast_freezingrain_1', 'freezing rain');
+    is($code->({ cloud_avg => 100 }, '6-9' => { code => 'overcast_freezingrain_1' }), 'overcast', 'freezing drizzle without any amount');
+    is($code->({ cloud_avg => 100, rain => undef }, 6 => { code => 'overcast_freezingrain_1' }), 'overcast_freezingrain_1',
+        'freezing rain, amount unknown');
+
+    is($code->({ cloud_avg => 60 }, 12 => { gust_max => 75 }), 'wind', 'stormy gust');
+    is($code->({ cloud_avg => 60 }, 12 => { gust_max => 74, wind_max => 61 }), 'cloudy', 'less wind');
+    is($code->({ cloud_avg => 60 }, 12 => { gust_max => 90 }, '8-10' => { rain => 1 }), 'cloudy_rain_1', 'rain and wind');
+    is($code->({ cloud_avg => 100 }, '5-13' => { code => 'fog' }), 'fog', 'fog for most of the day');
+    is($code->({ cloud_avg => 20 }, '5-9' => { code => 'fog' }), 'fair', 'fog in the morning');
+
+    my ($entry) = @{ daily_observations($day->({ cloud_avg => 0 }, 8 => { rain => 0.2 }, 9 => { snow => 0.1 }), $midnight + 86000,
+        { latitude => 48.21, longitude => 16.37 }, metar => sub {"M-$_[0]"},
+        descriptions => { clear => 'Sunny, clear', clear_day => 'Sunny' }) };
+    is_deeply($entry->{weatherCode}, { weather4lox => 'clear', description => 'Sunny', metar => 'M-clear' }, 'weatherCode');
+    is($entry->{precipitation}{hours}, 2, 'hours with rain or snow');
+    ($entry) = @{ daily_observations($day->({ rain => undef }), $midnight + 86000) };
+    is($entry->{precipitation}{hours}, undef, 'unknown precipitation is not 0 hours');
+    is_deeply($entry->{weatherCode}, { weather4lox => 'no_data', description => undef, metar => undef }, 'no values');
 };
 
 subtest 'daylight saving time' => sub {
