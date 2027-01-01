@@ -22,7 +22,7 @@ use Weather4Lox::SunMoon qw(sun_times moon_data);
 our @EXPORT_OK = qw(
     @LXH_PERIODS @LXD_PERIODS KEEP_DAYS
     add_sample running_hour open_db store_hours load_hours missing_hours backfill_due
-    history_url model_hours hourly_observations daily_observations summary
+    history_url model_hours hourly_observations daily_observations day_weather_code summary
 );
 
 use constant HOUR      => 3600;
@@ -31,6 +31,17 @@ use constant MAX_GAP   => 2 * HOUR;      # longer gaps between two samples are a
 use constant ASK_AGAIN => 6 * HOUR;      # for hours that the weather model did not deliver
 use constant RETRY     => 1800;          # if the weather model did not answer
 use constant MAX_AGE   => 3 * HOUR;      # older values are no measurement of now, e.g. the dummy files
+
+# Weather of a whole day, see day_weather_code()
+use constant WET_DAY     => 1;           # mm, less rain or snow does not count ...
+use constant WET_HOURS   => 3;           # ... unless it lasts for some hours. Shorter rain is a shower
+use constant STRONG_WIND => 62;          # km/h, wind force 8
+use constant STRONG_GUST => 75;          # km/h, wind force 9
+# Moderate and heavy: [amount of the day, highest amount of an hour]
+my @RAIN_LEVELS = ([5, 2.5], [20, 10]);  # mm
+my @SNOW_LEVELS = ([3, 1], [10, 3]);     # cm
+# Cloud cover of the hourly codes if a service does not deliver it, in the middle of the limits
+my %COVER = (clear => 5, fair => 18, partly_cloudy => 38, cloudy => 69, overcast => 94);
 
 our @LXH_PERIODS = (1, 4, 8, 12, 16, 24, 32, 40, 48);     # last hours, like nxh
 our @LXD_PERIODS = (1, 2, 3, 5, 7, 14, 30);               # last complete days
@@ -513,9 +524,80 @@ sub hourly_observations {
     return \@result;
 }
 
+# Hours with rain or snow, undef if the precipitation is unknown
+sub _wet_hours {
+    my (@hours) = @_;
+    return undef unless grep { defined $_->{rain} || defined $_->{snow} } @hours;
+    return scalar grep { ($_->{rain} // 0) > 0 || ($_->{snow} // 0) > 0 } @hours;
+}
+
+# Weather4Lox code that describes a whole day, calculated from its hours.
+# Parameter:
+#   hours:    rows of the day
+#   sunrise, sunset: epoch, undef without a location
+sub day_weather_code {
+    my ($hours, $sunrise, $sunset) = @_;
+
+    # Clouds: mean of the hours with daylight. Before sunrise and without a location: of all hours.
+    my @light = grep { defined $sunrise && $_->{hour} + HOUR / 2 >= $sunrise && $_->{hour} + HOUR / 2 <= $sunset } @$hours;
+    @light = @$hours unless @light;
+    my %clouds;
+    for my $row (@light) {
+        my $cover = $row->{cloud_avg} // $COVER{ (($row->{code} // '') =~ /^(clear|fair|partly_cloudy|cloudy|overcast)/)[0] // '' };
+        _add(\%clouds, $cover) if defined $cover;
+    }
+    my $cover = $clouds{n} ? $clouds{sum} / $clouds{n} : undef;
+
+    # Special weather is only known from the codes of the hours. Weather models report freezing
+    # drizzle even if there is no measurable amount.
+    my (%special, %level);
+    for my $row (@$hours) {
+        next unless ($row->{code} // '') =~ /^(?:cloudy|overcast)_(freezingrain|thunderstorm|snowthunderstorm|hail)(?:_([123]))?$/;
+        my ($name, $strength) = ($1, $2 // 1);
+        next if $name eq 'freezingrain' && defined _wet_hours($row) && !_wet_hours($row);
+        $special{$name}++;
+        $level{$name} = $strength if $strength > ($level{$name} // 0);
+    }
+    my ($type) = grep { $special{$_} } qw(hail snowthunderstorm thunderstorm freezingrain);
+    my $level = $type ? $level{$type} : undef;
+
+    # Rain in mm, snow in cm: 7 cm are 10 mm of water. The rain can contain the melted snow.
+    my (%rain, %snow);
+    for my $row (@$hours) {
+        _add(\%rain, $row->{rain}) if defined $row->{rain};
+        _add(\%snow, $row->{snow}) if defined $row->{snow};
+    }
+    my $wet    = _wet_hours(@$hours) // 0;
+    my $melted = ($snow{sum} // 0) * 10 / 7;
+    my $water  = $melted > ($rain{sum} // 0) ? $melted : $rain{sum} // 0;
+    # A few drops do not make a rainy day
+    if (!$type && ($water >= WET_DAY || $wet >= WET_HOURS)) {
+        my $snowy = $water > 0 ? $melted / $water : 0;
+        $type = $snowy >= 0.8 ? 'snow' : $snowy >= 0.2 ? 'sleet' : $wet < WET_HOURS ? 'shower' : 'rain';
+        my ($sum, $max) = $type eq 'snow' ? ($snow{sum}, $snow{max}) : ($water, $rain{max} // 0);
+        my $limits = $type eq 'snow' ? \@SNOW_LEVELS : \@RAIN_LEVELS;
+        $level = 1 + grep { $sum >= $_->[0] || $max >= $_->[1] } @$limits;
+    }
+    if ($type) {
+        # The symbols with sun or moon have two intensities, hail has only symbols without them
+        my $sky = $type eq 'hail' || $level > 2 || !defined $cover || $cover > 86 ? 'overcast' : 'cloudy';
+        $level = 2 if $type eq 'hail' && $level > 2;
+        return "${sky}_${type}_$level";
+    }
+
+    return 'wind' if grep { ($_->{wind_max} // 0) >= STRONG_WIND || ($_->{gust_max} // 0) >= STRONG_GUST } @$hours;
+    return 'fog' if 2 * (grep { ($_->{code} // '') =~ /(?:^|_)(?:fog|mist)$/ } @light) > @light;
+    return 'no_data' unless defined $cover;
+    # Limits of templates/Wettercodes.md and the remarks in lang-*.json
+    return $cover <= 10 ? 'clear' : $cover <= 25 ? 'fair' : $cover <= 50 ? 'partly_cloudy' : $cover <= 86 ? 'cloudy' : 'overcast';
+}
+
 # dailyobservations: day 0 is today up to now, day 1 yesterday
+# Options:
+#   descriptions: weather_descriptions of the language file
+#   metar:        function that returns the METAR code of a Weather4Lox code
 sub daily_observations {
-    my ($rows, $now, $location) = @_;
+    my ($rows, $now, $location, %opt) = @_;
     my %days;
     for my $row (@{ _without_doubled_rain($rows) }) {
         my $day = _days_between($row->{hour}, $now);
@@ -524,8 +606,9 @@ sub daily_observations {
     my @result;
     for my $day (sort { $a <=> $b } keys %days) {
         my @hours = @{ $days{$day} };
-        my ($sunrise, $sunset) = map { defined $_ ? strftime('%H:%M', localtime($_)) : undef }
-            _sun($hours[0]{hour}, $location);
+        my @sun  = _sun($hours[0]{hour}, $location);
+        my $code = day_weather_code(\@hours, @sun[0, 1]);
+        my ($sunrise, $sunset) = map { defined $_ ? strftime('%H:%M', localtime($_)) : undef } @sun[0, 1];
         my %value;
         for my $column (@COLUMNS) {
             my %entry;
@@ -554,11 +637,17 @@ sub daily_observations {
             dewpoint       => _round($value{dewpoint_avg}{avg}, 1),
             precipitation  => {
                 rainHigh => _round($value{rain}{sum}, 2), snowHigh => _round($value{snow}{sum}, 2),
+                hours    => _wet_hours(@hours),
             },
             solarRadiation => _round($value{solar_avg}{avg}, 1),
             solarEnergy    => defined $value{solar_avg}{sum} ? _round($value{solar_avg}{sum} / 1000, 2) : undef,
             uvIndex        => $value{uv_max}{max},
             cloudCover     => _round($value{cloud_avg}{avg}, 0),
+            weatherCode    => {
+                weather4lox => $code,
+                description => $opt{descriptions}{ $code eq 'clear' ? 'clear_day' : $code } // $opt{descriptions}{$code},
+                metar       => $opt{metar} ? $opt{metar}->($code) : undef,
+            },
             sunrise        => $sunrise,
             sunset         => $sunset,
         };

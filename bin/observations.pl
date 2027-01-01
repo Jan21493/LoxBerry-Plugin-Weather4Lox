@@ -169,10 +169,16 @@ my $running = running_hour($state);
 unshift @$rows, $running if $running;
 
 my $generatedAt = _epochToIso($now, _systemTimezone());
+# Language-specific weather descriptions, as character strings: writeJsonFile() encodes them
+my $lang = $pcfg->param("SERVER.LANG") || 'en';
+my $langData = readJsonFile("$lbhomedir/webfrontend/html/plugins/$lbpplugindir", "lang-$lang")
+    // readJsonFile("$lbhomedir/webfrontend/html/plugins/$lbpplugindir", "lang-en")
+    // {};
 my $location = $located ? { latitude => $latitude, longitude => $longitude } : undef;
 my %data = (
     hourlyobservations => hourly_observations($rows, $now, $hourlyMax, $location),
-    dailyobservations  => daily_observations($rows, $now, $location),
+    dailyobservations  => daily_observations($rows, $now, $location,
+        descriptions => $langData->{weather_descriptions}, metar => \&getMetarCode),
 );
 for my $weatherKey (sort keys %data) {
     writeJsonFile($lbplogdir, $weatherKey, {
