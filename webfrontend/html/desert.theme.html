@@ -387,6 +387,25 @@
       font-size: 0.9rem; max-width: 90%;
     }
   </style>
+<style>
+  .history-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0 4px; }
+  .history-legend span, .history-source, .history-empty { color: var(--text-secondary); font-size: 0.75rem; }
+  .history-legend span::before { content: ''; display: inline-block; width: 1.15em; margin-right: 0.4em; border-top: 2px solid currentColor; vertical-align: middle; }
+  .history-legend .forecast::before { border-top-style: dashed; }
+  .history-legend .model::before { border-top-style: dotted; }
+  .history-source { margin-top: 4px; }
+  .history-empty { padding: 8px; }
+  .history-card .hcard-time { white-space: nowrap; }
+  .hcard.history-card { display: flex; flex-direction: column; }
+  .history-card .history-source { margin-top: auto; padding-top: 4px; }
+  #dailyHistoryBlock { margin-top: 16px; }
+  #panel-tage > [hidden] + #dailyHistoryBlock { margin-top: 0; }
+  .history-model-note { margin: 8px 0 0; text-align: center; text-transform: none; letter-spacing: normal; }
+  .page.history-no-hours .hero-section, .page.history-no-hours .extra-row { display: none; }
+  .history-dot-selected { r: 6px; stroke: var(--text-primary); stroke-width: 2; }
+  .history-dot-selected:not(.forecast) { fill: var(--amber); }
+  .chart-dot[data-at] { cursor: pointer; }
+</style>
   <style>
 :root {
   --bg-primary: #29241f;
@@ -494,7 +513,12 @@ body { padding: clamp(12px, 2vw, 24px); }
   background: var(--bg-card); border: 1px solid var(--border);
   border-radius: 8px; color: var(--sky); font: inherit; text-align: left;
 }
+.chart-title button:not(.precip-toggle) { padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; }
 .chart-wrap { min-width: 0; }
+/* Observations: only the selected hour names its source. */
+.history-card .history-source { display: none; }
+.history-legend span, .history-empty { font-size: 0.85rem; }
+.history-legend[hidden] { display: none; }
 .drow { min-height: 64px; grid-template-columns: 76px 44px minmax(0, 1fr) 64px minmax(160px, 2fr); }
 .drow-desc { min-width: 0; overflow-wrap: anywhere; }
 .drow-day { font-size: 1rem; }
@@ -516,7 +540,7 @@ button:focus-visible, .drow:focus-visible { outline: 3px solid var(--ui-accent);
 @media (max-width: 700px) {
   .header { align-items: flex-start; gap: 12px; }
   .controls { width: 100%; gap: 8px; }
-  .tabs { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px; }
+  .tabs { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 4px; }
   .tab { min-width: 0; padding: 8px 6px; font-size: 0.85rem; white-space: normal; overflow-wrap: anywhere; }
   .hero-row { gap: 12px; flex-direction: row; }
   .hero-icon-box { width: clamp(76px, 20vw, 120px); height: auto; align-self: center; }
@@ -815,6 +839,7 @@ function hideStaleDataInfo() {
 // ===== DATA PROCESSING (per data type) =====
 function processCurrentEnvelope(envelope) {
   var currentEnvelope = envelope || {};
+  oceanProviders.current = oceanProviderMetadata(currentEnvelope);
   liveData.current = currentEnvelope.current || {};
   liveData.location = currentEnvelope.location || {};
 
@@ -833,9 +858,11 @@ function processCurrentEnvelope(envelope) {
 
 function processHourlyEnvelope(envelope) {
   var hourlyEnvelope = envelope || {};
+  oceanProviders.hourly = oceanProviderMetadata(hourlyEnvelope);
   refreshState.hourly.refresh = hourlyEnvelope.refresh || 900;
   refreshState.hourly.generatedAt = hourlyEnvelope.generatedAt || null;
 
+  if (oceanHistory) oceanHistory.forecast = hourlyEnvelope.hourlyforecast || [];
   var curTime = (liveData.current && liveData.current.time) || {};
   var todayStr = curTime.datetime ? curTime.datetime.slice(0, 10) : new Date().toISOString().slice(0, 10);
   var todayDate = new Date(todayStr + 'T00:00:00');
@@ -865,6 +892,7 @@ function processHourlyEnvelope(envelope) {
 
 function processDailyEnvelope(envelope) {
   var dailyEnvelope = envelope || {};
+  oceanProviders.daily = oceanProviderMetadata(dailyEnvelope);
   refreshState.daily.refresh = dailyEnvelope.refresh || 900;
   refreshState.daily.generatedAt = dailyEnvelope.generatedAt || null;
 
@@ -915,10 +943,11 @@ function loadAllData() {
   showLoading();
   return Promise.all([
     fetch(JSON_BASE + 'current.json').then(checkOk).then(function(r) { return r.json(); }),
-    fetch(JSON_BASE + 'hourlyforecast.json').then(checkOk).then(function(r) { return r.json(); }),
-    fetch(JSON_BASE + 'dailyforecast.json').then(checkOk).then(function(r) { return r.json(); }),
+    oceanHistory && !oceanHistory.showForecast ? null : fetch(JSON_BASE + 'hourlyforecast.json').then(checkOk).then(function(r) { return r.json(); }),
+    oceanHistory && !oceanHistory.showForecast ? null : fetch(JSON_BASE + 'dailyforecast.json').then(checkOk).then(function(r) { return r.json(); }),
     loadLanguage(),
-    fetch(JSON_BASE + 'icons/' + ICONSET + '/icon_mapping.json').then(checkOk).then(function(r) { return r.json(); })
+    fetch(JSON_BASE + 'icons/' + ICONSET + '/icon_mapping.json').then(checkOk).then(function(r) { return r.json(); }),
+    oceanHistory && oceanHistory.load()
   ]).then(function(results) {
     hideLoading();
 
@@ -932,6 +961,7 @@ function loadAllData() {
 
     chartPrecipMode['tempChartHeute'] = 'prob';
     chartPrecipMode['tempChartMorgen'] = 'prob';
+    if (oceanHistory) chartPrecipMode.tempChartHeute = 'amount';
 
     renderAll();
     if (isWeatherDataFresh(MAX_DATA_AGE_MS)) {
@@ -1136,6 +1166,7 @@ function findHourIndex(dataArray, hourValue) {
 }
 
 function restoreSelectionAfterRender() {
+  if (oceanHistory) return oceanHistory.restoreSelection();
   var activeTabEl = document.querySelector('.tab.active');
   var currentActiveTab = activeTabEl ? activeTabEl.getAttribute('data-tab') : 'heute';
 
@@ -1180,6 +1211,7 @@ function updateHeroIcon(e, src) {
   heroIcon.src = src;
   document.querySelector('.hero').classList.toggle('is-night', !!e.isNight);
   heroIcon.classList.toggle('flipped', shouldFlipIcon(e));
+  if (oceanHistory) heroIcon.style.visibility = oceanMissingIconVariant(e) ? 'hidden' : '';
 }
 
 // ===== RENDER ALL =====
@@ -1201,6 +1233,7 @@ function renderAll() {
   // Transform hourly arrays; prepend nowEntry to heute
   hourlyTodayRendered = [nowEntry].concat(transformHourly(liveData.hourlyToday, sunrise, sunset));
   hourlyTomorrowRendered = transformHourly(liveData.hourlyTomorrow, sunrise, sunset);
+  if (oceanHistory) oceanHistory.prepare(nowEntry);
 
   // Render hour strips (handle empty tomorrow gracefully)
   renderHourStrip('hourStripHeute', hourlyTodayRendered);
@@ -1211,6 +1244,7 @@ function renderAll() {
     if (morgenStrip) morgenStrip.innerHTML = '<div style="color:var(--text-muted);padding:16px;font-size:0.85rem;">' + (liveData.lang ? liveData.lang.theme.loading : 'Keine Daten') + '</div>';
   }
   renderDaily('dailyWrap', liveData.daily);
+  if (oceanHistory) oceanHistory.renderHistory();
 
   // Update header city
   document.getElementById('hdrCity').textContent = (liveData.location && liveData.location.city) || '--';
@@ -1246,6 +1280,7 @@ function renderAll() {
 
   // Apply i18n
   if (liveData.lang) applyLang(liveData.lang, { fcastDays: liveData.dailyCount });
+  document.querySelector('.footer').textContent = oceanFooter(oceanProviders, liveData.lang?.theme);
 
   // Hide stats with no data
   hideEmptyStats();
@@ -1274,6 +1309,7 @@ function calculateRefreshDelay(generatedAt, refreshSec) {
 }
 
 function refreshDataType(type) {
+  if (type === 'observations') return oceanHistory.load().then(function() { if (liveData.current) renderAll(); });
   var urls = {
     current: JSON_BASE + 'current.json',
     hourly: JSON_BASE + 'hourlyforecast.json',
@@ -1307,6 +1343,8 @@ function scheduleDataRefresh(type) {
 
 function scheduleRefresh() {
   scheduleDataRefresh('current');
+  if (oceanHistory) scheduleDataRefresh('observations');
+  if (oceanHistory && !oceanHistory.showForecast) return;
   scheduleDataRefresh('hourly');
   scheduleDataRefresh('daily');
 }
@@ -1319,8 +1357,9 @@ function refreshAllDataNow() {
 
   return Promise.all([
     refreshDataType('current'),
-    refreshDataType('hourly'),
-    refreshDataType('daily')
+    oceanHistory && !oceanHistory.showForecast ? null : refreshDataType('hourly'),
+    oceanHistory && !oceanHistory.showForecast ? null : refreshDataType('daily'),
+    oceanHistory && refreshDataType('observations')
   ]).catch(function(err) {
     showError(err && err.message ? err.message : 'Refresh failed');
   }).finally(function() {
@@ -1373,6 +1412,7 @@ function setupActiveRefreshListeners() {
         <svg id="ic-moon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
       <div class="tabs glass">
+        <button class="tab" data-tab="gestern" data-i18n="theme.tab_yesterday" hidden>Yesterday</button>
         <button class="tab active" data-tab="heute" data-i18n="theme.tab_today">Heute</button>
         <button class="tab" data-tab="morgen" data-i18n="theme.tab_tomorrow">Morgen</button>
         <button class="tab" data-tab="tage" data-i18n="theme.tab_days">Tage</button>
@@ -1437,13 +1477,26 @@ function setupActiveRefreshListeners() {
     <div class="hour-strip-wrap">
       <div class="hour-strip-title"><span data-i18n="theme.hours_today">Heutige Stunden</span> &#8729; <span data-i18n="theme.click_hour_detail">Stunde anklicken fuer Details</span></div>
       <div class="hour-strip" id="hourStripHeute"></div>
+      <div class="history-empty" id="historyTodayStatus" hidden role="status"></div>
     </div>
     <div class="chart-wrap" id="chartWrapHeute">
       <div class="chart-title"><span data-i18n="theme.chart_title">Temperaturverlauf</span> &#8729; <span data-i18n="theme.hours_today">Heutige Stunden</span> &#8729; <button type="button" class="precip-toggle" id="precipToggle-tempChartHeute" onclick="toggleChartPrecipMode('tempChartHeute')">Niederschlagswahrscheinlichkeit</button></div>
       <svg id="tempChartHeute" height="140" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="history-legend" id="historyLegend" hidden></div>
     </div>
   </div>
 
+  <div id="panel-gestern" class="tab-panel">
+    <div class="hour-strip-wrap">
+      <div class="hour-strip-title"><span data-i18n="theme.hours_yesterday">Yesterday's hours</span> &#8729; <span data-i18n="theme.click_hour_detail">Click an hour for details</span></div>
+      <div class="hour-strip" id="hourStripGestern"></div>
+    </div>
+    <div class="chart-wrap" id="chartWrapGestern">
+      <div class="chart-title"><span data-i18n="theme.chart_title">Temperature trend</span> &#8729; <span data-i18n="theme.precipAmount">Precipitation amount</span></div>
+      <svg id="tempChartGestern" height="140" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="history-legend" id="historyLegendGestern" hidden></div>
+    </div>
+  </div>
   <!-- ===== TAB PANEL: MORGEN ===== -->
   <div id="panel-morgen" class="tab-panel">
     <div class="hour-strip-wrap">
@@ -1461,6 +1514,10 @@ function setupActiveRefreshListeners() {
     <div class="glass daily-wrap">
       <h2 data-i18n="theme.forecast_X_days" data-i18n-args='{"fcastDays":7}'>7-Tage Vorhersage</h2>
       <div id="dailyWrap"></div>
+    </div>
+    <div class="glass daily-wrap" id="dailyHistoryBlock" hidden>
+      <h2 id="dailyHistoryTitle"></h2>
+      <div id="dailyHistory"></div>
     </div>
   </div>
 
@@ -1617,6 +1674,7 @@ function renderHourStrip(containerId, dataArray) {
       '%</span><span>' + (d.rainAmount != null ? d.rainAmount : '--') + ' mm</span></div>';
 
     container.appendChild(card);
+    if (oceanHistory) oceanHistory.decorateCard(card, d);
   }
 }
 
@@ -1800,9 +1858,11 @@ function selectHour(el, dataArray) {
   document.getElementById('statClouds').textContent = (d.clouds != null ? d.clouds : '--') + '%';
 
   // Hide empty stats after update
+  if (oceanHistory) oceanHistory.describeSelection(d);
   hideEmptyStats();
 
   // Highlight correct hour slot on the active chart (use hourValue, not array index)
+  if (oceanHistory) return oceanHistory.highlightSelection(d);
   var chartId = (selectedTab === 'heute') ? 'tempChartHeute' : 'tempChartMorgen';
   if (d && typeof d.hourValue === 'number') {
     highlightChartPoint(chartId, d.hourValue);
@@ -1811,6 +1871,7 @@ function selectHour(el, dataArray) {
 
 function updateSunTimesForActiveTab() {
   var day = selectedTab === 'morgen' ? liveData.daily[1] : liveData.current;
+  if (oceanHistory && selectedTab === 'gestern') day = oceanHistory.getYesterday();
   document.getElementById('statSunrise').textContent = (day && day.sunrise) || '--:--';
   document.getElementById('statSunset').textContent = (day && day.sunset) || '--:--';
 }
@@ -1819,6 +1880,7 @@ function refreshActiveTabView(tabName) {
   selectedTab = tabName;
   document.querySelector('.page').classList.toggle('daily-view', tabName === 'tage');
   updateSunTimesForActiveTab();
+  if (oceanHistory) return oceanHistory.switchTab(tabName);
 
   if (tabName === 'heute') {
     // Reset selection to 'now' for heute
@@ -1958,6 +2020,7 @@ function toggleChartPrecipMode(svgId) {
 
 // ===== TEMPERATURE CHART (SVG, responsive) =====
 function renderTempChart(svgId, dataArray) {
+  if (oceanHistory) return oceanHistory.renderChart(svgId, dataArray);
   var svg = document.getElementById(svgId);
   if (!svg) return;
 
@@ -2320,6 +2383,601 @@ function hideEmptyStats() {
   }
 }
 
+// OCEAN HISTORY
+const OCEAN_HOUR = 3600000;
+const oceanProviders = { current: [], hourly: [], daily: [] };
+
+function oceanProviderMetadata(envelope) {
+  return Object.values(envelope).filter((value) => value && typeof value === 'object' &&
+    ['primary', 'nearbyStation', 'localStation'].includes(value.role));
+}
+
+function oceanFooter(providers, theme) {
+  const label = (value) => typeof value === 'string' ? value.trim() : '';
+  const names = (providers) => providers.filter((provider) => provider.role === 'primary')
+    .map((provider) => label(provider.grabberLabel)).filter(Boolean);
+  const forecast = [...new Set([...names(providers.hourly), ...names(providers.daily)])];
+  const primary = names(providers.current)[0] || forecast[0];
+  const parts = ['Weather4Lox'];
+  if (primary) parts.push('Powered by ' + primary);
+  const localGrabbers = new Map([
+    ['grabber_foshk.pl', 'FOSHK'],
+    ['grabber_foshk2.pl', 'FOSHK'],
+    ['grabber_loxone.pl', 'Loxone'],
+    ['grabber_pwscatchupload.pl', 'WU PWS Upload Catcher']
+  ]);
+  const local = [...new Set(providers.current.filter((provider) => provider.role === 'localStation')
+    .map((provider) => localGrabbers.get(provider.grabberScript) || label(provider.grabberLabel)).filter(Boolean))];
+  const nearby = providers.current.find((provider) => provider.role === 'nearbyStation');
+  const supplements = [];
+  if (nearby) {
+    const station = label(nearby.stationName) || label(nearby.stationID);
+    supplements.push(station ? 'WU PWS (' + station + ')' : 'WU PWS');
+  }
+  if (local.length) {
+    supplements.push(formatI18nString(theme?.footer_local_station || 'a local weather station ({grabbers})',
+      { grabbers: local.join('/') }));
+  }
+  if (supplements.length) {
+    const and = theme?.footer_and || 'and';
+    parts.push(formatI18nString(theme?.footer_enhanced_by || 'enhanced by {sources}',
+      { sources: supplements.join(' ' + and + ' ') }));
+  }
+  if (forecast.some((provider) => provider !== primary)) {
+    parts.push((theme?.forecast || 'Forecast') + ': ' + forecast.join(' / '));
+  }
+  return parts.join(' \u2022 ');
+}
+
+function oceanTime(time) {
+  if (!time) return NaN;
+  return Number.isFinite(time.epoch) ? time.epoch * 1000 : Date.parse(time.datetime);
+}
+
+function oceanDateOffset(date, days) {
+  return new Date(Date.parse(date + 'T00:00:00Z') + days * 24 * OCEAN_HOUR).toISOString().slice(0, 10);
+}
+
+function oceanCalendar(timezone, timestamp) {
+  let format;
+  const suffix = (timestamp || '').match(/([+-])(\d\d):?(\d\d)$/);
+  const offset = suffix ? (suffix[1] === '-' ? -1 : 1) * (Number(suffix[2]) * 60 + Number(suffix[3])) : 0;
+  if (timezone) {
+    try {
+      format = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      });
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      console.warn('Unsupported weather timezone:', timezone);
+    }
+  }
+  const localTime = (ms) => {
+    if (!format) return new Date(ms + offset * 60000).toISOString().slice(0, 16);
+    const parts = Object.fromEntries(format.formatToParts(ms).map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  };
+  const starts = new Map();
+  function start(date) {
+    if (!starts.has(date)) {
+      // Find civil midnight even when a timezone change skips or repeats 00:00.
+      const utc = Date.parse(date + 'T00:00:00Z') / 60000;
+      let lo = utc - 24 * 60;
+      let hi = utc + 24 * 60;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (localTime(mid * 60000).slice(0, 10) < date) lo = mid + 1;
+        else hi = mid;
+      }
+      starts.set(date, lo * 60000);
+    }
+    return starts.get(date);
+  }
+  return { localTime, start };
+}
+
+function oceanHistoryDay(entry) {
+  const iso = entry.time && entry.time.datetime;
+  return typeof iso === 'string' && /^\d{4}-\d\d-\d\dT/.test(iso) && Number.isFinite(Date.parse(iso))
+    ? iso.slice(0, 10) : null;
+}
+
+function oceanHistoryRows(envelope, key) {
+  if (!envelope || !envelope.recorder || !Array.isArray(envelope[key])) throw new Error('Invalid recorder envelope');
+  const hourly = key === 'hourlyobservations';
+  return envelope[key].map((row) => {
+    if (!row || !oceanHistoryDay(row) || !Number.isFinite(oceanTime(row.time)) || (hourly
+      ? !Number.isInteger(row.hour) || row.hour < 0 || !['measured', 'model'].includes(row.source)
+      : !Number.isInteger(row.hours) || row.hours < 1 || !Number.isInteger(row.modelHours) ||
+        row.modelHours < 0 || row.modelHours > row.hours)) {
+      throw new Error('Invalid recorder row');
+    }
+    return row;
+  });
+}
+
+function oceanPastDays(rows, today) {
+  const oldest = oceanDateOffset(today, -31);
+  return [...new Map(rows.map((row) => [oceanHistoryDay(row), row])).entries()]
+    .filter(([date]) => date >= oldest && date < today)
+    .sort(([a], [b]) => b.localeCompare(a));
+}
+
+// Weather4Lox code and text of a recorded day. The days have the symbols and texts of the daylight.
+function oceanDayWeather(entry) {
+  const code = entry.weatherCode?.weather4lox;
+  const texts = liveData.lang?.weather_descriptions;
+  return [code, texts?.[code === 'clear' ? 'clear_day' : code] || entry.weatherCode?.description || ''];
+}
+
+function oceanDayDetails(entry) {
+  const frost = Number.isFinite(entry.temperature?.min?.air) && entry.temperature.min.air < 0;
+  return [
+    ['sunrise', 'Sunrise', 'sunrise', 'amber', entry.sunrise, ''],
+    ['sunset', 'Sunset', 'sunset', 'orange', entry.sunset, ''],
+    ['average_temperature', 'Average temperature', 'thermometer', 'emerald', entry.temperature?.avg, ' °C'],
+    ['precipitation', 'Precipitation', 'cloud-rain', 'sky', entry.precipitation?.rainHigh, ' mm'],
+    ['snow', 'Snow', 'snowflake', 'text-primary', frost ? entry.precipitation?.snowHigh : null, ' cm'],
+    ['wind', 'Wind', 'wind', 'text-secondary', entry.wind?.avg?.speed, ' km/h'],
+    ['gusts', 'Gusts', 'wind', 'text-secondary', entry.wind?.max?.gust, ' km/h'],
+    ['humidity', 'Humidity', 'droplet', 'sky', entry.humidity?.avg, '%'],
+    ['pressure', 'Pressure', 'gauge', 'violet', entry.pressure, ' hPa'],
+    ['dew_point', 'Dew point', 'thermometer', 'sky', entry.dewpoint, ' °C'],
+    ['cloud_cover', 'Cloud cover', 'cloud', 'text-secondary', entry.cloudCover, '%'],
+    ['uv_index', 'UV index', 'sun', 'amber', entry.uvIndex, '']
+  ].filter(([, , , , value]) => Number.isFinite(value) || /^\d\d:\d\d$/.test(value));
+}
+
+function oceanMissingIconVariant(hour) {
+  if (hour.source !== 'model' && hour.source !== 'measured') return false;
+  const icon = liveData.icons?.[hour.weatherCode];
+  return hour.isNight == null && (!icon || icon.iconDay !== icon.iconNight);
+}
+
+function createOceanHistory() {
+  const mode = new URLSearchParams(location.search).get('data');
+  if (!mode || mode === 'forecast') return null;
+  if (mode !== 'both' && mode !== 'observations') {
+    console.warn('Unknown weather data mode:', mode);
+    return null;
+  }
+
+  const byId = (id) => document.getElementById(id);
+  const labels = {
+    measured: 'Observation', model: 'Model value', forecast: 'Forecast',
+    no_history: 'No observations available.', history_error: 'Could not load observations.',
+    observations_X_days: '{obsDays}-day observations', unit_hours: 'h',
+    history_model_hours: '{modelHours} of {hours} hours are calculated model values, not measurements', now: 'Now'
+  };
+  const text = (key, vars) => formatI18nString(liveData.lang?.theme?.[key] || labels[key], vars);
+  const charts = {
+    heute: { strip: 'hourStripHeute', svg: 'tempChartHeute' },
+    morgen: { strip: 'hourStripMorgen', svg: 'tempChartMorgen' },
+    gestern: { strip: 'hourStripGestern', svg: 'tempChartGestern' }
+  };
+  const showForecast = mode === 'both';
+  const history = {
+    hourlyobservations: { rows: [] }, dailyobservations: { rows: [] }
+  };
+  let calendar, today, yesterday, tomorrow, now, yesterdayHours, days = [];
+  const midnights = {}; // the hour after the last one of a tab, it ends the line of the chart
+  let expandedDay = null;
+  const controller = {
+    showForecast, forecast: [], load, prepare, getYesterday, renderHistory, decorateCard,
+    restoreSelection, describeSelection, highlightSelection, switchTab, renderChart, redrawChart
+  };
+
+  document.querySelector('.tab[data-tab="gestern"]').hidden = false;
+  document.querySelector('.tab[data-tab="morgen"]').hidden = !showForecast;
+  byId('dailyWrap').parentElement.hidden = !showForecast;
+  byId('dailyHistoryBlock').hidden = false;
+  if (!showForecast) {
+    const precipLabel = byId('precipToggle-tempChartHeute');
+    precipLabel.removeAttribute('onclick');
+    precipLabel.classList.remove('precip-toggle');
+    precipLabel.disabled = true; // a button in the tablet themes
+  }
+  refreshState.observations = { timer: null, refresh: 900, generatedAt: null };
+  return controller;
+
+  async function load() {
+    await Promise.all(Object.entries(history).map(async ([key, state]) => {
+      try {
+        const response = await fetch(JSON_BASE + key + '.json', { cache: 'no-cache' });
+        // No recording yet. Apache answers 403 if a link points to a file that does not exist
+        if (response.status === 404 || response.status === 403) {
+          state.rows = [];
+          state.generatedAt = null;
+          state.error = false;
+          return;
+        }
+        const envelope = await checkOk(response).json();
+        state.rows = oceanHistoryRows(envelope, key);
+        state.generatedAt = envelope.generatedAt;
+        state.refresh = envelope.refresh;
+        state.error = false;
+      } catch (error) {
+        state.error = true;
+        console.warn('Cannot load ' + key + ':', error);
+      }
+    }));
+    const state = history.hourlyobservations;
+    refreshState.observations.refresh = state.refresh || refreshState.current.refresh;
+    refreshState.observations.generatedAt = state.error ? null : state.generatedAt;
+  }
+
+  function prepare(nowEntry) {
+    now = Date.now();
+    const currentTime = liveData.current.time;
+    calendar = oceanCalendar(currentTime.timezone || liveData.location.timezone, currentTime.datetime);
+    today = calendar.localTime(now).slice(0, 10);
+    yesterday = oceanDateOffset(today, -1);
+    tomorrow = oceanDateOffset(today, 1);
+    // The recorder's relative hour stays at 0 until the next fetch, even after the slot ends.
+    const past = history.hourlyobservations.rows.filter((row) => oceanTime(row.time) + OCEAN_HOUR <= now);
+    const upcoming = Array.isArray(controller.forecast)
+      ? controller.forecast.filter((row) => row && oceanTime(row.time) > now)
+      : [];
+    function hours(rows, date, isForecast = false) {
+      const byTime = new Map();
+      rows.forEach((row) => {
+        const at = oceanTime(row.time);
+        const local = calendar.localTime(at);
+        if (local.slice(0, 10) === date) byTime.set(at, row);
+      });
+      return [...byTime.entries()].sort(([a], [b]) => a - b).map(([at, row]) => {
+        const hour = transformHourly([row])[0];
+        hour.at = at;
+        hour.label = calendar.localTime(at).slice(11);
+        hour.source = isForecast ? 'forecast' : row.source;
+        if (!isForecast) {
+          hour.desc = liveData.lang?.weather_descriptions?.[hour.weatherCode];
+          hour.rainProb = null;
+        }
+        return hour;
+      });
+    }
+    nowEntry.plot = oceanTime(currentTime) >= now - OCEAN_HOUR;
+    // "Now" stands at the last full hour, like without observations
+    now = Math.floor(now / OCEAN_HOUR) * OCEAN_HOUR;
+    nowEntry.at = now;
+    nowEntry.label = text('now');
+    hourlyTodayRendered = [...hours(past, today), nowEntry, ...hours(upcoming, today, true)];
+    hourlyTomorrowRendered = hours(upcoming, tomorrow, true);
+    yesterdayHours = hours(past, yesterday);
+    for (const list of [hourlyTodayRendered, hourlyTomorrowRendered, yesterdayHours]) {
+      const seen = new Set();
+      const duplicates = new Set();
+      list.forEach((hour) => {
+        if (seen.has(hour.label)) duplicates.add(hour.label);
+        seen.add(hour.label);
+      });
+      list.forEach((hour) => {
+        if (!duplicates.has(hour.label)) return;
+        const offset = (Date.parse(calendar.localTime(hour.at) + ':00Z') - hour.at) / 60000;
+        const absolute = Math.abs(offset);
+        hour.label += ' UTC' + (offset < 0 ? '-' : '+') +
+          String(Math.floor(absolute / 60)).padStart(2, '0') + ':' + String(absolute % 60).padStart(2, '0');
+      });
+    }
+    days = oceanPastDays(history.dailyobservations.rows, today);
+    midnights.gestern = hourlyTodayRendered[0];
+    midnights.heute = hourlyTomorrowRendered[0];
+    midnights.morgen = hours(upcoming, oceanDateOffset(today, 2), true)[0];
+  }
+
+  function getYesterday() {
+    const row = days.find(([date]) => date === yesterday);
+    return row && row[1];
+  }
+
+  function getHours(tab) {
+    if (tab === 'heute') return hourlyTodayRendered;
+    if (tab === 'morgen') return hourlyTomorrowRendered;
+    return yesterdayHours;
+  }
+
+  function note(container, message) {
+    const hint = document.createElement('div');
+    hint.className = 'history-empty';
+    hint.textContent = message;
+    container.appendChild(hint);
+  }
+
+  function renderHistory() {
+    renderHourStrip(charts.gestern.strip, yesterdayHours);
+    const yesterdayStrip = byId(charts.gestern.strip);
+    if (!yesterdayStrip._dragScrollInit) {
+      makeDragScroll(yesterdayStrip);
+      yesterdayStrip._dragScrollInit = true;
+    }
+    if (!yesterdayHours.length || history.hourlyobservations.error) {
+      note(yesterdayStrip, text(history.hourlyobservations.error ? 'history_error' : 'no_history'));
+    }
+    const todayStatus = byId('historyTodayStatus');
+    todayStatus.hidden = !history.hourlyobservations.error &&
+      hourlyTodayRendered.some((hour) => hour.source === 'measured' || hour.source === 'model');
+    todayStatus.textContent = text(history.hourlyobservations.error ? 'history_error' : 'no_history');
+    renderLegend(byId('historyLegend'), hourlyTodayRendered);
+    renderLegend(byId('historyLegendGestern'), yesterdayHours);
+    byId('chartWrapGestern').hidden = !yesterdayHours.length;
+    renderChart(charts.gestern.svg, yesterdayHours);
+    renderDays();
+  }
+
+  function renderLegend(legend, hours) {
+    const sources = ['measured', 'model', 'forecast'].filter((source) => hours.some((hour) => hour.source === source));
+    legend.hidden = !sources.length;
+    legend.replaceChildren(...sources.map((source) => {
+      const item = document.createElement('span');
+      item.className = source;
+      item.textContent = text(source);
+      return item;
+    }));
+  }
+
+  function decorateCard(card, hour) {
+    card.classList.add('history-card');
+    card.querySelector('.hcard-time').textContent = hour.label;
+    if (oceanMissingIconVariant(hour)) card.querySelector('.hcard-icon').style.visibility = 'hidden';
+    if (hour.temp == null) card.querySelector('.hcard-temp').textContent = '--';
+    if (!hour.source) return;
+    if (hour.source !== 'forecast') card.querySelector('.hcard-rainProb')?.remove(); // no probability
+    if (hour.source !== 'forecast' && hour.rainAmount != null) {
+      const amount = document.createElement('div');
+      amount.className = 'hcard-rainProb';
+      amount.textContent = hour.rainAmount + ' mm';
+      card.appendChild(amount);
+    }
+    const source = document.createElement('div');
+    source.className = 'history-source';
+    source.textContent = text(hour.source);
+    card.appendChild(source);
+  }
+
+  function restoreSelection() {
+    if (selectedTab === 'tage') return;
+    const list = getHours(selectedTab);
+    document.querySelector('.page').classList.toggle('history-no-hours', !list.length);
+    if (!list.length) return;
+    let index = list.findIndex((entry) => entry.isNow ? selectedHourValue === 'now' : String(entry.at) === selectedHourValue);
+    if (index < 0) {
+      if (selectedTab === 'heute') index = list.findIndex((entry) => entry.isNow);
+      else {
+        const localDate = selectedTab === 'gestern' ? yesterday : tomorrow;
+        const noon = Date.parse(localDate + 'T12:00Z');
+        const distance = (entry) => Math.abs(Date.parse(calendar.localTime(entry.at) + ':00Z') - noon);
+        index = list.reduce((best, entry, i) => distance(entry) < distance(list[best]) ? i : best, 0);
+      }
+    }
+    const card = byId(charts[selectedTab].strip).querySelectorAll('.hcard')[index];
+    if (card) {
+      selectHour(card, list);
+      card.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+  }
+
+  function describeSelection(entry) {
+    selectedHourValue = entry.isNow ? 'now' : String(entry.at);
+    const tab = document.querySelector('.tab.active');
+    byId('heroContext').textContent = [tab.textContent, entry.label, entry.source && text(entry.source)].filter(Boolean).join(' · ');
+    if (entry.source === 'model' || entry.source === 'measured') {
+      byId('statPrecip').textContent = entry.rainAmount != null ? entry.rainAmount + ' mm' : '--';
+    }
+  }
+
+  function highlightSelection(entry) {
+    const svg = byId(charts[selectedTab].svg);
+    svg.querySelectorAll('.chart-dot').forEach((dot) => dot.classList.toggle('history-dot-selected', Number(dot.dataset.at) === entry.at));
+  }
+
+  function switchTab(tab) {
+    if (tab === 'tage') return;
+    selectedHourValue = 'now';
+    restoreSelection();
+    renderChart(charts[tab].svg, getHours(tab));
+  }
+
+  function redrawChart(wrapperId) {
+    const tab = Object.keys(charts).find((key) => charts[key].svg.replace('tempChart', 'chartWrap') === wrapperId);
+    if (tab) renderChart(charts[tab].svg, getHours(tab));
+  }
+
+  function renderDays() {
+    const panel = byId('dailyHistory');
+    byId('dailyHistoryTitle').textContent = text('observations_X_days', { obsDays: days.length });
+    panel.replaceChildren();
+    if (history.dailyobservations.error || !days.length) {
+      note(panel, text(history.dailyobservations.error ? 'history_error' : 'no_history'));
+    }
+    const extrema = days.flatMap(([, row]) => [row.temperature?.min?.air, row.temperature?.max?.air]).filter(Number.isFinite);
+    const min = Math.min(...extrema), span = Math.max(1, Math.max(...extrema) - min);
+    days.forEach(([date, entry]) => {
+      const row = document.createElement('div');
+      row.className = 'drow glass history-day';
+      row.innerHTML = '<div><div class="drow-day"></div><div class="drow-date mono"></div></div>' +
+        '<img class="drow-icon" alt=""><div class="drow-desc"></div><div class="drow-rainProb"></div>' +
+        '<div class="drow-temps"><span class="drow-lo mono"></span>' +
+        '<div class="drow-bar"><div class="drow-fill"></div></div><span class="drow-hi mono"></span></div>' +
+        '<div class="drow-detail"><div class="drow-detail-grid"></div></div>';
+      const civilDate = new Date(date + 'T00:00Z');
+      const weekdays = liveData.lang?.theme?.weekdays_short || ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      row.querySelector('.drow-day').textContent = weekdays[civilDate.getUTCDay()];
+      row.querySelector('.drow-date').textContent = date.slice(8) + '.' + date.slice(5, 7) + '.';
+      const [weatherCode, description] = oceanDayWeather(entry);
+      row.querySelector('.drow-icon').src = resolveIcon(weatherCode, false, 0);
+      row.querySelector('.drow-desc').textContent = description;
+      const wetHours = entry.precipitation?.hours;
+      if (Number.isFinite(wetHours)) {
+        const wet = row.querySelector('.drow-rainProb');
+        wet.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:4px;';
+        wet.innerHTML = '<i data-lucide="umbrella" style="width:14px;height:14px;"></i><span></span>';
+        wet.lastChild.textContent = wetHours + ' ' + text('unit_hours');
+      }
+      const low = entry.temperature?.min?.air, high = entry.temperature?.max?.air;
+      for (const [selector, value] of [['.drow-lo', low], ['.drow-hi', high]]) {
+        const element = row.querySelector(selector);
+        element.textContent = Number.isFinite(value) ? Math.round(value) + ' °C' : '--';
+        if (Number.isFinite(value)) element.style.color = temperatureColor(value);
+      }
+      const bar = row.querySelector('.drow-fill');
+      if (Number.isFinite(low) && Number.isFinite(high)) {
+        bar.style.left = (low - min) / span * 100 + '%';
+        bar.style.width = Math.max(4, (high - low) / span * 100) + '%';
+        bar.style.background = 'linear-gradient(90deg, ' + temperatureColor(low) + ', ' + temperatureColor(high) + ')';
+      }
+      const grid = row.querySelector('.drow-detail-grid');
+      grid.innerHTML = oceanDayDetails(entry).map(([key, fallback, icon, color, value, unit]) =>
+        dailyDetail(key, fallback, icon, color, value + unit, entry.wind?.avg?.speed, entry.wind?.max?.gust)).join('');
+      if (entry.modelHours > 0) {
+        const hint = document.createElement('div');
+        hint.className = 'drow-detail-label history-model-note';
+        hint.textContent = text('history_model_hours', { modelHours: entry.modelHours, hours: entry.hours });
+        grid.after(hint);
+      }
+      if (grid.childElementCount) {
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
+        const setExpanded = (expanded) => {
+          row.classList.toggle('expanded', expanded);
+          row.setAttribute('aria-expanded', String(expanded));
+        };
+        row.onclick = function() {
+          const wasExpanded = expandedDay === date;
+          panel.querySelectorAll('.expanded').forEach((other) => {
+            other.classList.remove('expanded');
+            other.setAttribute('aria-expanded', 'false');
+          });
+          expandedDay = wasExpanded ? null : date;
+          setExpanded(!wasExpanded);
+        };
+        row.onkeydown = function(event) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            row.click();
+          }
+        };
+        setExpanded(expandedDay === date);
+      }
+      panel.appendChild(row);
+    });
+    lucide.createIcons();
+  }
+
+  function renderChart(svgId, list) {
+    const svg = byId(svgId);
+    const width = svg.parentElement.clientWidth;
+    if (!calendar || !width) return;
+    const date = svgId === charts.heute.svg ? today : svgId === charts.morgen.svg ? tomorrow : yesterday;
+    const from = calendar.start(date), to = calendar.start(oceanDateOffset(date, 1));
+    const height = parseFloat(getComputedStyle(svg).getPropertyValue('--chart-height')) || 180;
+    const left = 60, right = width - 68, top = 28, bottom = height - 28;
+    const chartHeight = bottom - top;
+    const x = (at) => left + (at - from) / (to - from) * (right - left);
+    const tab = Object.keys(charts).find((key) => charts[key].svg === svgId);
+    const points = list.filter((entry) => entry.plot !== false && Number.isFinite(entry.temp));
+    const midnight = midnights[tab];
+    const linePoints = midnight && midnight.at === to && midnight.plot !== false && Number.isFinite(midnight.temp)
+      ? [...points, midnight] : points;
+    const min = Math.min(...linePoints.map((entry) => entry.temp));
+    const max = Math.max(...linePoints.map((entry) => entry.temp));
+    const span = Math.max(1, max - min);
+    const y = (value) => bottom - (value - min) / span * chartHeight;
+    const amountMode = chartPrecipMode[svgId] !== 'prob';
+    const precip = (entry) => {
+      if (entry.isNow) return null;
+      if (amountMode) return entry.rainAmount;
+      // Rain that has fallen is certain
+      return entry.source === 'forecast' ? entry.rainProb : entry.rainAmount > 0 ? 100 : null;
+    };
+    const precipMax = amountMode ? Math.max(1, Math.ceil(Math.max(0, ...list.map(precip).filter(Number.isFinite)))) : 100;
+    const line = (x1, y1, x2, y2, attrs = '') =>
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${attrs}/>`;
+    const label = (x, y, value, align = 'middle', color = '--text-muted') =>
+      `<text x="${x}" y="${y}" text-anchor="${align}" font-size="12" style="fill:var(${color})">${value}</text>`;
+    const grid = 'style="stroke:var(--border)"';
+    const paths = { measured: '', forecast: ' stroke-dasharray="6 4"', model: ' stroke-dasharray="1 4"' };
+    const areaId = svgId + '-history-area';
+    const graph = [`<defs><linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0%" stop-color="var(--sky)" stop-opacity="0.15"/>' +
+      '<stop offset="100%" stop-color="var(--amber)" stop-opacity="0"/></linearGradient></defs>'];
+    const style = (entry) => entry.source || 'measured';
+    const strokes = [];
+    function segment(a, b, i) {
+      const source = a.isNow ? style(b) : b.isNow ? style(a) : a.source === b.source ? style(b) : null;
+      const endSlot = b.isNow ? Math.floor(b.at / OCEAN_HOUR) * OCEAN_HOUR : b.at;
+      if (!source || endSlot - a.at > OCEAN_HOUR) return;
+      const id = svgId + '-history-' + i;
+      graph.push(`<path d="M ${x(a.at)} ${bottom} L ${x(a.at)} ${y(a.temp)} L ${x(b.at)} ${y(b.temp)} L ${x(b.at)} ${bottom} Z" fill="url(#${areaId})"/>`);
+      strokes.push(`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x(a.at)}" x2="${x(b.at)}" y1="0" y2="0">` +
+        `<stop offset="0%" stop-color="${temperatureColor(a.temp)}"/><stop offset="100%" stop-color="${temperatureColor(b.temp)}"/>` +
+        `</linearGradient></defs>` + line(x(a.at), y(a.temp), x(b.at), y(b.temp),
+          `class="history-line ${source}" stroke="url(#${id})" stroke-width="2" stroke-linecap="round"${paths[source]}`));
+    }
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    for (let at = from; at <= to; at += OCEAN_HOUR) {
+      const time = calendar.localTime(at);
+      const hour = Number(time.slice(11, 13));
+      const showLabel = at === from || at === to || hour % (width < 500 ? 6 : 3) === 0;
+      graph.push(line(x(at), top, x(at), bottom, showLabel ? grid : grid + ' opacity="0.5"'));
+      if (showLabel) graph.push(label(x(at), height - 6, at === to ? '24' : time.slice(11, 13)));
+    }
+    if (points.length) {
+      for (let i = 0; i <= 4; i++) {
+        const tick = min + span * i / 4;
+        graph.push(line(left, y(tick), right, y(tick), grid + ' stroke-dasharray="3 3"'));
+        graph.push(label(left - 8, y(tick) + 4, (span < 5 ? tick.toFixed(1) : Math.round(tick)) + '°', 'end'));
+      }
+    }
+    for (const tick of [0, precipMax / 2, precipMax]) {
+      graph.push(label(right + 4, bottom - tick / precipMax * chartHeight + 4, tick + (amountMode ? 'mm' : '%'), 'start', '--sky'));
+    }
+    for (const entry of list) {
+      const value = precip(entry);
+      if (!(value > 0) || entry.plot === false) continue;
+      const h = Math.min(value / precipMax, 1) * chartHeight;
+      const w = Math.max(0, x(Math.min(entry.at + OCEAN_HOUR, to)) - x(entry.at) - 2);
+      graph.push(`<rect x="${x(entry.at) + 1}" y="${bottom - h}" width="${w}" height="${h}" fill="var(--sky)" opacity="0.35" rx="2"/>`);
+    }
+    linePoints.forEach((point, i) => {
+      if (i) segment(linePoints[i - 1], point, i);
+    });
+    graph.push(...strokes);
+    for (const point of points) {
+      const source = style(point);
+      const color = temperatureColor(point.temp);
+      const fill = source === 'model' ? 'var(--bg-primary)' : color;
+      graph.push(`<circle class="chart-dot ${source}" data-at="${point.at}" cx="${x(point.at)}" cy="${y(point.temp)}" r="4" ` +
+        `fill="${fill}" stroke="${color}" stroke-width="2"${source === 'model' ? paths.model : ''}/>`);
+    }
+    const marker = showForecast && svgId === charts.heute.svg;
+    if (marker) {
+      graph.push(line(x(now), top, x(now), bottom, 'class="history-now-line" stroke="var(--text-secondary)" stroke-width="1"'));
+      graph.push(label(x(now), top - 8, '', 'middle', '--text-primary').replace('<text ', '<text class="history-now-label" '));
+    }
+    svg.innerHTML = graph.join('');
+    if (marker) svg.querySelector('.history-now-label').textContent = text('now');
+    const strip = byId(charts[tab].strip);
+    svg.querySelectorAll('.chart-dot').forEach((dot) => {
+      dot.addEventListener('click', () => {
+        const index = list.findIndex((entry) => entry.at === Number(dot.dataset.at));
+        const card = strip.querySelectorAll('.hcard')[index];
+        if (card) {
+          selectHour(card, list);
+          card.scrollIntoView({ block: 'nearest', inline: 'center' });
+        }
+      });
+    });
+    if (selectedTab === tab && list[selectedHourIdx]) highlightSelection(list[selectedHourIdx]);
+  }
+}
+
+var oceanHistory = createOceanHistory();
+document.querySelector('.footer').textContent = 'Weather4Lox';
+// END OCEAN HISTORY
 // Portrait tablets show wind inside the hero; the card itself moves, so IDs stay unique.
 (function setupDesertWind() {
   var hero = document.querySelector('.hero');
@@ -2343,6 +3001,7 @@ function hideEmptyStats() {
 var chartResizeObserver = new ResizeObserver(function(entries) {
   entries.forEach(function(entry) {
     if (!entry.contentRect.width) return;
+    if (oceanHistory) return oceanHistory.redrawChart(entry.target.id);
     var today = entry.target.id === 'chartWrapHeute';
     var svgId = today ? 'tempChartHeute' : 'tempChartMorgen';
     renderTempChart(svgId, today ? hourlyTodayRendered : hourlyTomorrowRendered);
@@ -2355,6 +3014,7 @@ var chartResizeObserver = new ResizeObserver(function(entries) {
 });
 chartResizeObserver.observe(document.getElementById('chartWrapHeute'));
 chartResizeObserver.observe(document.getElementById('chartWrapMorgen'));
+if (oceanHistory) chartResizeObserver.observe(document.getElementById('chartWrapGestern'));
 document.querySelector('.tab-panel.active').classList.add('fade-in');
 lucide.createIcons();
 setupActiveRefreshListeners();

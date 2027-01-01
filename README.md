@@ -237,14 +237,16 @@ new release's file; use a distinct filename/code for custom versions.
 
 ### Included themes
 
-Deep Ocean accepts `data=forecast` (the default), `data=observations`, and
-`data=both` in its URL, for example `ocean.theme.html?lang=de&data=both`. The
-website settings offer the same choice (`WEB.DATA`) and add it to the URL. The
-observation modes add completed hours to Today, a Yesterday tab, and a separate
-daily observations block. In `both`, the **Now** line separates recorded
-history from the forecast without changing the graph colors. Historical model
-values used to fill gaps are labeled separately from recordings, and the daily
-rows show how many hours are covered and whether they include model values.
+Deep Ocean and the four tablet themes accept `data=forecast` (the default),
+`data=observations`, and `data=both` in their URL, for example
+`ocean.theme.html?lang=de&data=both`. The website settings offer the same choice
+(`WEB.DATA`) and add it to the URL. The observation modes add completed hours to
+Today, a Yesterday tab, and a separate daily observations block. In `both`, the
+**Now** line separates recorded history from the forecast without changing the
+graph colors. Historical model values used to fill gaps are labeled separately
+from recordings, and an expanded day tells how many of its hours are model
+values. The tablet themes name the source of an hour only in the main panel, Deep
+Ocean also on the hourly cards.
 The footer credits the main weather service, any different forecast providers,
 and stations that contributed to current conditions. For Weather Underground,
 it shows the station name when available, otherwise the station ID.

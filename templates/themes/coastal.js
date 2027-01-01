@@ -61,7 +61,7 @@
   var rail = document.createElement('div');
   rail.className = 'coastal-hour-rail';
   var landscape = window.matchMedia('(orientation: landscape)');
-  var entries = ['heute', 'morgen'].map(function(tab) {
+  var entries = ['gestern', 'heute', 'morgen'].map(function(tab) {
     var panel = document.getElementById('panel-' + tab);
     var wrap = panel.querySelector('.hour-strip-wrap');
     var anchor = document.createComment('coastal hours position');
@@ -71,7 +71,15 @@
   });
   function syncTab() {
     var active = document.querySelector('.tab-panel.active');
-    rail.dataset.activeTab = active ? active.id.replace('panel-', '') : '';
+    var tab = active ? active.id.replace('panel-', '') : '';
+    if (rail.dataset.activeTab === tab) return;
+    rail.dataset.activeTab = tab;
+    showSelected();
+  }
+  // The rail shows the hours after the theme scrolled to the selected one, and moving them resets the scrolling.
+  function showSelected() {
+    var selected = document.querySelector('.coastal-hours-' + rail.dataset.activeTab + ' .hcard.selected');
+    if (selected) selected.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   function syncLayout() {
     if (landscape.matches) {
@@ -82,6 +90,7 @@
       rail.remove();
     }
     syncTab();
+    showSelected();
   }
   var observer = new MutationObserver(syncTab);
   entries.forEach(function(entry) {

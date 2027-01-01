@@ -37,7 +37,12 @@ body { padding: clamp(12px, 2vw, 24px); }
   background: var(--bg-card); border: 1px solid var(--border);
   border-radius: 8px; color: var(--sky); font: inherit; text-align: left;
 }
+.chart-title button:not(.precip-toggle) { padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; }
 .chart-wrap { min-width: 0; }
+/* Observations: only the selected hour names its source. */
+.history-card .history-source { display: none; }
+.history-legend span, .history-empty { font-size: 0.85rem; }
+.history-legend[hidden] { display: none; }
 .drow { min-height: 64px; grid-template-columns: 76px 44px minmax(0, 1fr) 64px minmax(160px, 2fr); }
 .drow-desc { min-width: 0; overflow-wrap: anywhere; }
 .drow-day { font-size: 1rem; }
@@ -59,7 +64,7 @@ button:focus-visible, .drow:focus-visible { outline: 3px solid var(--ui-accent);
 @media (max-width: 700px) {
   .header { align-items: flex-start; gap: 12px; }
   .controls { width: 100%; gap: 8px; }
-  .tabs { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px; }
+  .tabs { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 4px; }
   .tab { min-width: 0; padding: 8px 6px; font-size: 0.85rem; white-space: normal; overflow-wrap: anywhere; }
   .hero-row { gap: 12px; flex-direction: row; }
   .hero-icon-box { width: clamp(76px, 20vw, 120px); height: auto; align-self: center; }
