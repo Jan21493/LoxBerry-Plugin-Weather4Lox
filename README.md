@@ -245,8 +245,9 @@ Today, a Yesterday tab, and a separate daily observations block. In `both`, the
 **Now** line separates recorded history from the forecast without changing the
 graph colors. Historical model values used to fill gaps are labeled separately
 from recordings, and an expanded day tells how many of its hours are model
-values. The tablet themes name the source of an hour only in the main panel, Deep
-Ocean also on the hourly cards.
+values. Expanded forecast and observation days show their shared weather
+details in the same order. The tablet themes name the source of an hour only
+in the main panel, Deep Ocean also on the hourly cards.
 The footer credits the main weather service, any different forecast providers,
 and stations that contributed to current conditions. For Weather Underground,
 it shows the station name when available, otherwise the station ID.

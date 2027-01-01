@@ -1738,18 +1738,18 @@ function renderDaily(containerId, dataArray) {
     };
     row.className = 'drow glass' + (i === 0 ? ' today' : '');
     var detailHtml = '<div class="drow-detail"><div class="drow-detail-grid">';
+    if (d.sunrise) detailHtml += dailyDetail('sunrise', 'Sunrise', 'sunrise', 'amber', d.sunrise);
+    if (d.sunset) detailHtml += dailyDetail('sunset', 'Sunset', 'sunset', 'orange', d.sunset);
+    if (d.rainAmount != null || d.rainProb != null) detailHtml += dailyDetail('precipitation', 'Precipitation', 'cloud-rain', 'sky', (d.rainAmount != null ? d.rainAmount : '--') + ' mm · ' + (d.rainProb != null ? d.rainProb : '--') + '%');
+    if (d.snow != null && d.snow > 0) detailHtml += dailyDetail('snow', 'Snow', 'snowflake', 'text-primary', d.snow + ' cm');
     if (d.wind != null) detailHtml += dailyDetail('wind', 'Wind', 'wind', 'text-secondary', d.wind + ' km/h' + (d.windDir != null ? ' ' + getWindDirLabel(d.windDir) : ''), d.wind, d.windGust);
     if (d.windGust != null) detailHtml += dailyDetail('gusts', 'Gusts', 'wind', 'text-secondary', d.windGust + ' km/h', d.wind, d.windGust);
     if (d.humidity != null) detailHtml += dailyDetail('humidity', 'Humidity', 'droplet', 'sky', d.humidity + '%' + (d.humidityMin != null && d.humidityMax != null ? ' (' + d.humidityMin + '-' + d.humidityMax + '%)' : ''));
-    if (d.rainAmount != null || d.rainProb != null) detailHtml += dailyDetail('precipitation', 'Precipitation', 'cloud-rain', 'sky', (d.rainAmount != null ? d.rainAmount : '--') + ' mm · ' + (d.rainProb != null ? d.rainProb : '--') + '%');
     if (d.pressure != null) detailHtml += dailyDetail('pressure', 'Pressure', 'gauge', 'violet', d.pressure + ' hPa');
-    if (d.sunrise) detailHtml += dailyDetail('sunrise', 'Sunrise', 'sunrise', 'amber', d.sunrise);
-    if (d.sunset) detailHtml += dailyDetail('sunset', 'Sunset', 'sunset', 'orange', d.sunset);
-    if (d.uvi != null) detailHtml += dailyDetail('uv_index', 'UV index', 'sun', 'amber', d.uvi);
-    if (d.snow != null && d.snow > 0) detailHtml += dailyDetail('snow', 'Snow', 'snowflake', 'text-primary', d.snow + ' cm');
     detailHtml += dailyDetail('dew_point', 'Dew point', 'thermometer', 'sky', (d.dewpoint != null ? d.dewpoint.toFixed(1) : '--') + ' °C');
     detailHtml += dailyDetail('visibility', 'Visibility', 'eye', 'emerald', (d.visibility != null ? d.visibility.toFixed(1) : '--') + ' km');
     detailHtml += dailyDetail('cloud_cover', 'Cloud cover', 'cloud', 'text-secondary', (d.clouds != null ? d.clouds : '--') + '%');
+    if (d.uvi != null) detailHtml += dailyDetail('uv_index', 'UV index', 'sun', 'amber', d.uvi);
     detailHtml += '</div></div>';
 
     row.innerHTML =
