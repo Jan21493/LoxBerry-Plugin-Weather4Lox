@@ -15,7 +15,7 @@
          "probability" : 0,
          "rain1hr" : 0,
          "rainToday" : 0,
-         "snow1h" : null,
+         "snow1hr" : null,
          "type" : "Clouds"
       },
       "pressure" : 1011,
