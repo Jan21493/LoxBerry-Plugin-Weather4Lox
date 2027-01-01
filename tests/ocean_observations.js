@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(__dirname, '../webfrontend/html/' + name 
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 scripts.forEach((script) => new Function(script));
 const history = scripts[1].split('// OCEAN HISTORY\n')[1].split('// END OCEAN HISTORY')[0];
-const color = scripts[1].slice(scripts[1].indexOf('function temperatureColor('), scripts[1].indexOf('// ===== RENDER DAILY ====='));
+const daily = scripts[1].slice(scripts[1].indexOf('function temperatureColor('), scripts[1].indexOf('// ===== SELECT HOUR ====='));
 const german = JSON.parse(fs.readFileSync(path.join(__dirname, '../webfrontend/html/lang-de.json'), 'utf8')).theme;
 
 const current = '2026-10-25T13:40:00+01:00';
@@ -47,9 +47,10 @@ function getTheme(search, status = 200, at = current) {
     constructor(...args) { super(...(args.length ? args : [at])); }
     static now() { return Date.parse(at); }
   }
-  const el = { style: {}, parentElement: { clientWidth: 720 }, removeAttribute() {}, classList: { remove() {} } };
+  const el = { style: {}, parentElement: { clientWidth: 720 }, removeAttribute() {}, classList: { remove() {} }, closest: () => null };
   const svg = { ...el, setAttribute() {}, querySelectorAll: () => [], querySelector: () => ({}) };
-  const setup = new Function('fetch', 'console', 'document', 'location', 'Date', 'getComputedStyle', scripts[0] + color + history + `
+  const dailyList = { appendChild(row) { this.row = row; } };
+  const setup = new Function('fetch', 'console', 'document', 'location', 'Date', 'getComputedStyle', 'lucide', scripts[0] + daily + history + `
     renderAll = function () {
       if (oceanHistory) oceanHistory.prepare(buildNowEntry(liveData.current, 'Now'));
     };
@@ -71,7 +72,13 @@ function getTheme(search, status = 200, at = current) {
       },
       calendar: oceanCalendar, rows: oceanHistoryRows, pastDays: oceanPastDays,
       dayWeather: (entry, lang) => { liveData.lang = lang; return oceanDayWeather(entry); },
-      dayDetails: (entry) => oceanDayDetails(entry).map(([key, , , color, value, unit]) => [key, color, value + unit])
+      dayDetails: (entry) => oceanDayDetails(entry).map(([key, , , color, value, unit]) => [key, color, value + unit]),
+      forecastDetailLabels: (entry, lang) => {
+        liveData.lang = { theme: lang };
+        renderDaily('dailyList', [entry]);
+        return [...document.getElementById('dailyList').row.innerHTML.matchAll(/class="drow-detail-label">([^<]+)/g)]
+          .map((match) => match[1]);
+      }
     };`);
   const theme = setup(async (url) => {
     const file = url.slice(2);
@@ -80,8 +87,8 @@ function getTheme(search, status = 200, at = current) {
     assert.ok(Object.hasOwn(files, file), 'unexpected request: ' + url);
     return { status: responseStatus, ok: responseStatus === 200, url, json: async () => files[file] };
   }, { warn: (...args) => warnings.push(args) },
-  { getElementById: (id) => id === 'tempChartHeute' ? svg : el, querySelector: () => el, createElement: () => ({}) },
-  { search }, Clock, () => ({ getPropertyValue: () => '' }));
+  { getElementById: (id) => ({ tempChartHeute: svg, dailyList }[id] || el), querySelector: () => el, createElement: () => ({ setAttribute() {} }) },
+  { search }, Clock, () => ({ getPropertyValue: () => '' }), { createIcons() {} });
   return { ...theme, requested, warnings };
 }
 
@@ -186,6 +193,17 @@ async function run() {
   for (const air of [0, 3, null]) {
     assert.ok(!combined.dayDetails({ ...cold, temperature: { min: { air } } }).some(([key]) => key === 'snow'));
   }
+  const observedLabels = combined.dayDetails({
+    ...cold, sunrise: '07:57', sunset: '18:08', wind: { avg: { speed: 10 }, max: { gust: 20 } },
+    humidity: { avg: 75 }, pressure: 1015, dewpoint: -2, cloudCover: 80, uvIndex: 1
+  }).map(([key]) => german[key]).filter((label) => label !== german.average_temperature);
+  const forecastLabels = combined.forecastDetailLabels({
+    low: -1, high: 3, sunrise: '07:57', sunset: '18:08', rainAmount: 2, rainProb: 50, snow: 0.5,
+    wind: 10, windGust: 20, humidity: 75, pressure: 1015, dewpoint: -2, visibility: 8, clouds: 80, uvi: 1
+  }, german);
+  assert.ok(forecastLabels.includes(german.visibility), 'visibility remains in the forecast');
+  assert.deepEqual(forecastLabels.filter((label) => label !== german.visibility), observedLabels,
+    'the daily forecast shows shared weather details in the same order as observations');
   assert.equal(german.snow, 'Schnee');
   assert.equal(german.unit_hours, 'h');
 
