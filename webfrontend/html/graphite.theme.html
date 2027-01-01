@@ -1688,7 +1688,7 @@ function renderDaily(containerId, dataArray) {
     if (d.sunrise) detailHtml += dailyDetail('sunrise', 'Sunrise', 'sunrise', 'amber', d.sunrise);
     if (d.sunset) detailHtml += dailyDetail('sunset', 'Sunset', 'sunset', 'orange', d.sunset);
     if (d.uvi != null) detailHtml += dailyDetail('uv_index', 'UV index', 'sun', 'amber', d.uvi);
-    if (d.snow != null && d.snow > 0) detailHtml += dailyDetail('snow', 'Snow', 'snowflake', 'sky', d.snow + ' cm');
+    if (d.snow != null && d.snow > 0) detailHtml += dailyDetail('snow', 'Snow', 'snowflake', 'text-primary', d.snow + ' cm');
     detailHtml += dailyDetail('dew_point', 'Dew point', 'thermometer', 'sky', (d.dewpoint != null ? d.dewpoint.toFixed(1) : '--') + ' °C');
     detailHtml += dailyDetail('visibility', 'Visibility', 'eye', 'emerald', (d.visibility != null ? d.visibility.toFixed(1) : '--') + ' km');
     detailHtml += dailyDetail('cloud_cover', 'Cloud cover', 'cloud', 'text-secondary', (d.clouds != null ? d.clouds : '--') + '%');

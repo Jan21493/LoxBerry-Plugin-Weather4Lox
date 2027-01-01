@@ -419,10 +419,7 @@
   .history-card .history-source { margin-top: auto; padding-top: 4px; }
   #dailyHistoryBlock { margin-top: 16px; }
   #panel-tage > [hidden] + #dailyHistoryBlock { margin-top: 0; }
-  #dailyHistory .drow { grid-template-columns: auto minmax(0, 1fr) minmax(105px, 1fr); }
-  @media (max-width: 700px) {
-    #dailyHistory .drow-desc { grid-column: 2 / -1; }
-  }
+  .history-model-note { margin: 8px 0 0; text-align: center; text-transform: none; letter-spacing: normal; }
   .page.history-no-hours .extra-row { display: none; }
   .history-dot-selected { r: 6px; stroke: var(--text-primary); stroke-width: 2; }
   .history-dot-selected:not(.forecast) { fill: var(--amber); }
@@ -1542,7 +1539,7 @@ function renderDaily(containerId, dataArray) {
     if (d.sunrise) detailHtml += dailyDetail('sunrise', 'Sunrise', 'sunrise', 'amber', d.sunrise);
     if (d.sunset) detailHtml += dailyDetail('sunset', 'Sunset', 'sunset', 'orange', d.sunset);
     if (d.uvi != null) detailHtml += dailyDetail('uv_index', 'UV index', 'sun', 'amber', d.uvi);
-    if (d.snow != null && d.snow > 0) detailHtml += dailyDetail('snow', 'Snow', 'snowflake', 'sky', d.snow + ' cm');
+    if (d.snow != null && d.snow > 0) detailHtml += dailyDetail('snow', 'Snow', 'snowflake', 'text-primary', d.snow + ' cm');
     detailHtml += dailyDetail('dew_point', 'Dew point', 'thermometer', 'sky', (d.dewpoint != null ? d.dewpoint.toFixed(1) : '--') + ' °C');
     detailHtml += dailyDetail('visibility', 'Visibility', 'eye', 'emerald', (d.visibility != null ? d.visibility.toFixed(1) : '--') + ' km');
     detailHtml += dailyDetail('cloud_cover', 'Cloud cover', 'cloud', 'text-secondary', (d.clouds != null ? d.clouds : '--') + '%');
@@ -2308,6 +2305,31 @@ function oceanPastDays(rows, today) {
     .sort(([a], [b]) => b.localeCompare(a));
 }
 
+// Weather4Lox code and text of a recorded day. The days have the symbols and texts of the daylight.
+function oceanDayWeather(entry) {
+  const code = entry.weatherCode?.weather4lox;
+  const texts = liveData.lang?.weather_descriptions;
+  return [code, texts?.[code === 'clear' ? 'clear_day' : code] || entry.weatherCode?.description || ''];
+}
+
+function oceanDayDetails(entry) {
+  const frost = Number.isFinite(entry.temperature?.min?.air) && entry.temperature.min.air < 0;
+  return [
+    ['sunrise', 'Sunrise', 'sunrise', 'amber', entry.sunrise, ''],
+    ['sunset', 'Sunset', 'sunset', 'orange', entry.sunset, ''],
+    ['average_temperature', 'Average temperature', 'thermometer', 'emerald', entry.temperature?.avg, ' °C'],
+    ['precipitation', 'Precipitation', 'cloud-rain', 'sky', entry.precipitation?.rainHigh, ' mm'],
+    ['snow', 'Snow', 'snowflake', 'text-primary', frost ? entry.precipitation?.snowHigh : null, ' cm'],
+    ['wind', 'Wind', 'wind', 'text-secondary', entry.wind?.avg?.speed, ' km/h'],
+    ['gusts', 'Gusts', 'wind', 'text-secondary', entry.wind?.max?.gust, ' km/h'],
+    ['humidity', 'Humidity', 'droplet', 'sky', entry.humidity?.avg, '%'],
+    ['pressure', 'Pressure', 'gauge', 'violet', entry.pressure, ' hPa'],
+    ['dew_point', 'Dew point', 'thermometer', 'sky', entry.dewpoint, ' °C'],
+    ['cloud_cover', 'Cloud cover', 'cloud', 'text-secondary', entry.cloudCover, '%'],
+    ['uv_index', 'UV index', 'sun', 'amber', entry.uvIndex, '']
+  ].filter(([, , , , value]) => Number.isFinite(value) || /^\d\d:\d\d$/.test(value));
+}
+
 function oceanMissingIconVariant(hour) {
   if (hour.source !== 'model' && hour.source !== 'measured') return false;
   const icon = liveData.icons?.[hour.weatherCode];
@@ -2326,9 +2348,8 @@ function createOceanHistory() {
   const labels = {
     measured: 'Observation', model: 'Model value', forecast: 'Forecast',
     no_history: 'No observations available.', history_error: 'Could not load observations.',
-    observations_X_days: '{obsDays}-day observations', history_hours: '{hours} of {total} hours',
-    history_model_hours: '{modelHours} model hours', history_model_only: 'Model values only',
-    average_temperature: 'Average temperature', now: 'Now'
+    observations_X_days: '{obsDays}-day observations', unit_hours: 'h',
+    history_model_hours: '{modelHours} of {hours} hours are calculated model values, not measurements', now: 'Now'
   };
   const text = (key, vars) => formatI18nString(liveData.lang?.theme?.[key] || labels[key], vars);
   const charts = {
@@ -2579,18 +2600,24 @@ function createOceanHistory() {
       const row = document.createElement('div');
       row.className = 'drow glass history-day';
       row.innerHTML = '<div><div class="drow-day"></div><div class="drow-date mono"></div></div>' +
-        '<div class="drow-desc"></div><div class="drow-temps"><span class="drow-lo mono"></span>' +
+        '<img class="drow-icon" alt=""><div class="drow-desc"></div><div class="drow-rainProb"></div>' +
+        '<div class="drow-temps"><span class="drow-lo mono"></span>' +
         '<div class="drow-bar"><div class="drow-fill"></div></div><span class="drow-hi mono"></span></div>' +
         '<div class="drow-detail"><div class="drow-detail-grid"></div></div>';
       const civilDate = new Date(date + 'T00:00Z');
       const weekdays = liveData.lang?.theme?.weekdays_short || ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       row.querySelector('.drow-day').textContent = weekdays[civilDate.getUTCDay()];
       row.querySelector('.drow-date').textContent = date.slice(8) + '.' + date.slice(5, 7) + '.';
-      const expected = Math.ceil(calendar.start(oceanDateOffset(date, 1)) / OCEAN_HOUR) -
-        Math.ceil(calendar.start(date) / OCEAN_HOUR);
-      row.querySelector('.drow-desc').textContent = [text('history_hours', { hours: entry.hours, total: expected }),
-        entry.modelHours === entry.hours ? text('history_model_only') : entry.modelHours > 0
-          ? text('history_model_hours', { modelHours: entry.modelHours }) : ''].filter(Boolean).join(' · ');
+      const [weatherCode, description] = oceanDayWeather(entry);
+      row.querySelector('.drow-icon').src = resolveIcon(weatherCode, false, 0);
+      row.querySelector('.drow-desc').textContent = description;
+      const wetHours = entry.precipitation?.hours;
+      if (Number.isFinite(wetHours)) {
+        const wet = row.querySelector('.drow-rainProb');
+        wet.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:4px;';
+        wet.innerHTML = '<i data-lucide="umbrella" style="width:14px;height:14px;"></i><span></span>';
+        wet.lastChild.textContent = wetHours + ' ' + text('unit_hours');
+      }
       const low = entry.temperature?.min?.air, high = entry.temperature?.max?.air;
       for (const [selector, value] of [['.drow-lo', low], ['.drow-hi', high]]) {
         const element = row.querySelector(selector);
@@ -2603,23 +2630,15 @@ function createOceanHistory() {
         bar.style.width = Math.max(4, (high - low) / span * 100) + '%';
         bar.style.background = 'linear-gradient(90deg, ' + temperatureColor(low) + ', ' + temperatureColor(high) + ')';
       }
-      const details = [
-        ['sunrise', 'Sunrise', 'sunrise', 'amber', entry.sunrise, ''],
-        ['sunset', 'Sunset', 'sunset', 'orange', entry.sunset, ''],
-        ['average_temperature', 'Average temperature', 'thermometer', 'sky', entry.temperature?.avg, ' °C'],
-        ['precipitation', 'Precipitation', 'cloud-rain', 'sky', entry.precipitation?.rainHigh, ' mm'],
-        ['snow', 'Snow', 'snowflake', 'sky', entry.precipitation?.snowHigh, ' cm'],
-        ['wind', 'Wind', 'wind', 'text-secondary', entry.wind?.avg?.speed, ' km/h'],
-        ['gusts', 'Gusts', 'wind', 'text-secondary', entry.wind?.max?.gust, ' km/h'],
-        ['humidity', 'Humidity', 'droplet', 'sky', entry.humidity?.avg, '%'],
-        ['pressure', 'Pressure', 'gauge', 'violet', entry.pressure, ' hPa'],
-        ['dew_point', 'Dew point', 'thermometer', 'sky', entry.dewpoint, ' °C'],
-        ['cloud_cover', 'Cloud cover', 'cloud', 'text-secondary', entry.cloudCover, '%'],
-        ['uv_index', 'UV index', 'sun', 'amber', entry.uvIndex, '']
-      ];
       const grid = row.querySelector('.drow-detail-grid');
-      grid.innerHTML = details.filter(([, , , , value]) => Number.isFinite(value) || /^\d\d:\d\d$/.test(value)).map(([key, fallback, icon, color, value, unit]) =>
+      grid.innerHTML = oceanDayDetails(entry).map(([key, fallback, icon, color, value, unit]) =>
         dailyDetail(key, fallback, icon, color, value + unit, entry.wind?.avg?.speed, entry.wind?.max?.gust)).join('');
+      if (entry.modelHours > 0) {
+        const hint = document.createElement('div');
+        hint.className = 'drow-detail-label history-model-note';
+        hint.textContent = text('history_model_hours', { modelHours: entry.modelHours, hours: entry.hours });
+        grid.after(hint);
+      }
       if (grid.childElementCount) {
         row.tabIndex = 0;
         row.setAttribute('role', 'button');
