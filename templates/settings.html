@@ -8,6 +8,21 @@
                                         .ui-input-text {
                                             margin: 0 !important;
                                         }
+                                        #loxvalues:disabled {
+                                            opacity: 0.5;
+                                        }
+                                        .loxval-row {
+                                            display: flex;
+                                            align-items: center;
+                                            gap: 0.5em;
+                                        }
+                                        .loxval-row > input {
+                                            flex-shrink: 0;
+                                            margin: 0;
+                                        }
+                                        .loxval-row label {
+                                            display: block;
+                                        }
                                         /* Tablets: keep labels and controls side by side, with hints below */
                                         @media (min-width: 701px) and (max-width: 1024px) {
                                             table.formtable > tbody > tr {
@@ -450,12 +465,12 @@
                                                             <input type="hidden" name="loxvalues" id="loxvalues-selection">
                                                             <fieldset id="loxvalues" aria-labelledby="labelloxvalues" style="border:0; margin:0; padding:0" <TMPL_UNLESS LOX_VALUES_ENABLED>disabled</TMPL_UNLESS>>
                                                                 <TMPL_LOOP LOX_VALUES>
-                                                                    <div>
-                                                                        <label for="loxval_<TMPL_VAR LOX_VALUE>">
-                                                                            <input type="checkbox" data-role="none" id="loxval_<TMPL_VAR LOX_VALUE>" value="<TMPL_VAR LOX_VALUE>" aria-describedby="loxhint_<TMPL_VAR LOX_VALUE>" <TMPL_IF LOX_VALUE_CHECKED>checked</TMPL_IF>>
-                                                                            <TMPL_VAR LOX_VALUE_LABEL ESCAPE=HTML>
-                                                                        </label>
-                                                                        <small id="loxhint_<TMPL_VAR LOX_VALUE>" class="loxvalhint" data-hint="<TMPL_VAR LOX_VALUE_HINT ESCAPE=HTML>"></small>
+                                                                    <div class="loxval-row">
+                                                                        <input type="checkbox" data-role="none" id="loxval_<TMPL_VAR LOX_VALUE>" value="<TMPL_VAR LOX_VALUE>" aria-describedby="loxhint_<TMPL_VAR LOX_VALUE>" <TMPL_IF LOX_VALUE_CHECKED>checked</TMPL_IF>>
+                                                                        <div>
+                                                                            <label for="loxval_<TMPL_VAR LOX_VALUE>"><TMPL_VAR LOX_VALUE_LABEL ESCAPE=HTML></label>
+                                                                            <small id="loxhint_<TMPL_VAR LOX_VALUE>" class="loxvalhint" data-hint="<TMPL_VAR LOX_VALUE_HINT ESCAPE=HTML>"></small>
+                                                                        </div>
                                                                     </div>
                                                                 </TMPL_LOOP>
                                                             </fieldset>
