@@ -71,7 +71,8 @@ inputs or outputs return HTTP 404. From Miniserver firmware 17.3, repeated
 The selection is saved as `VALUES` in `[LOX]` in `weather4lox.cfg`, using
 space-separated names without the prefix (e.g. `VALUES=cur_tt cur_hu`).
 A missing or blank `VALUES` still queries all eleven values; `VALUES=-`
-makes no requests. Turning off the grabber preserves the selection.
+makes no requests. Turning off the grabber disables the checkboxes without
+changing the selection.
 
 The wttr.in station ID accepts city names or latitude/longitude pairs. In the
 `[WTTRIN]` section of `weather4lox.cfg`, both `STATIONID="50.84", "7.01"` and
