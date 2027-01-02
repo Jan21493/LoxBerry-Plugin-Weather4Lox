@@ -8,7 +8,7 @@ use Test::More;
 use FindBin;
 use HTTP::Response;
 use lib "$FindBin::Bin/../bin/lib";
-use Weather4Lox::Input qw(is_interval interval_or safe_name html_escape js_attr location_results);
+use Weather4Lox::Input qw(is_interval interval_or safe_name html_escape js_attr location_results tempest_token);
 
 my @bad_intervals = ('5;id', '5 5', '5|id', '$(id)', '`id`', "5\n", "5\nid", '-5', '1.5', 'abc', '1441', '99999', "\x{0665}");
 my @bad_names = ('../dark', 'dark/x', 'a.b', 'a b', '"><b>', "x'", 'a&b', "dark\n", '-dark', '', undef);
@@ -27,6 +27,18 @@ subtest 'safe_name' => sub {
     is(safe_name($_, 'x'), $_, "accepts $_") for qw(ocean dark de at naturalistic server new-style my_theme2);
     is(safe_name($_, 'x'), 'x', 'default for ' . explain_text($_)) for @bad_names;
     is(safe_name('../dark'), undef, 'undef without a default');
+};
+
+subtest 'tempest_token' => sub {
+    my $token = 'test_header.test-payload.test_signature';
+    is(tempest_token($token), $token, 'accepts a long, dotted token');
+    is(tempest_token(" token=$token\n"), $token, 'accepts a pasted query parameter');
+    is(tempest_token('opaque-token_123=='), 'opaque-token_123==', 'accepts an opaque token with padding');
+    is(tempest_token(undef), '', 'an unset token remains empty');
+    is(tempest_token(''), '', 'an empty token can be saved when WeatherFlow is not used');
+    for my $invalid ('token=', 'token=test&station_id=1', 'https://example.com/?token=test', "token=abc\nxyz", ['test']) {
+        is(tempest_token($invalid), undef, 'rejects malformed input');
+    }
 };
 
 subtest 'escaping' => sub {

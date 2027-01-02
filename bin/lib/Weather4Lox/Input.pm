@@ -9,7 +9,7 @@ use warnings;
 use Exporter 'import';
 use JSON::PP qw(decode_json);
 
-our @EXPORT_OK = qw(is_interval interval_or safe_name html_escape js_attr location_results);
+our @EXPORT_OK = qw(is_interval interval_or safe_name html_escape js_attr location_results tempest_token);
 
 # Same limit as the import in ConfigBackup.pm: up to one day in minutes.
 use constant MAX_INTERVAL => 1440;
@@ -34,6 +34,17 @@ sub safe_name {
     my ($value, $default) = @_;
     return $value if defined $value && $value =~ /\A[A-Za-z0-9][A-Za-z0-9_-]*\z/;
     return $default;
+}
+
+# Accept the token itself or a copied query parameter, but not a full URL.
+sub tempest_token {
+    my ($value) = @_;
+    return undef if ref $value;
+    $value //= '';
+    $value =~ s/\A\s+|\s+\z//g;
+    return '' if $value eq '';
+    $value =~ s/\Atoken=//;
+    return $value =~ /\A[A-Za-z0-9._~-]+={0,2}\z/ ? $value : undef;
 }
 
 sub html_escape {

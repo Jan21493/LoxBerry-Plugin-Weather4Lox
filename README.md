@@ -41,7 +41,7 @@ configuration** downloads saved settings from all tabs as `weather4lox-YYYY-MM-D
 new-style themes (`*.theme.html`), custom theme languages (`lang-*.json`) and
 custom UI languages (`language_*.ini`). Files shipped with the plugin, unsaved
 form changes, weather data and icons are not included. The archive contains
-API keys and passwords in plain text; store it securely.
+API keys, tokens and passwords in plain text; store it securely.
 
 **Import configuration** opens the file selection directly. After confirming,
 the selected ZIP (maximum 8 MiB) replaces the configuration and custom files
@@ -84,6 +84,11 @@ Run `prove -v tests/observations.t` for the rules (needs `DBD::SQLite` for the
 database part, but no LoxBerry).
 
 ## Details to Grabbers
+
+WeatherFlow Tempest requires a personal access token. Create one in your
+[Tempest account](https://tempestwx.com/settings/tokens), then save it in the
+WeatherFlow settings. When upgrading from an API key, enter a new token;
+your station ID stays the same.
 
 Grabbers identify their contribution with `role` in their existing provider
 metadata in `current.json`, `dailyforecast.json`, and `hourlyforecast.json`.

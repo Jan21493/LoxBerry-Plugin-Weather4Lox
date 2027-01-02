@@ -27,7 +27,10 @@ use warnings;
 
 use LoxBerry::System;
 use LoxBerry::Log;
+use lib "$lbpbindir/lib";
+use Weather4Lox::Input qw(tempest_token);
 use LWP::UserAgent;
+use URI::Escape qw(uri_escape);
 use JSON::PP;
 use File::Copy;
 use Getopt::Long;
@@ -45,12 +48,11 @@ my $version = LoxBerry::System::pluginversion();
 
 my $pcfg         = new Config::Simple("$lbpconfigdir/weather4lox.cfg");
 my $url          = "https://swd.weatherflow.com/swd/rest";
-my $apikey       = $pcfg->param("WEATHERFLOW.APIKEY");
+my $token        = tempest_token(scalar $pcfg->param("WEATHERFLOW.TOKEN"));
 my $lang         = $pcfg->param("SERVER.LANG");
 my $city         = $pcfg->param("SERVER.CITY");
 my $country      = $pcfg->param("SERVER.COUNTRY");
 my $stationid    = $pcfg->param("WEATHERFLOW.STATIONID");
-my $maskKeys     = $pcfg->param("SERVER.MASKKEYS");
 
 # Grabber metadata for JSON envelope
 my $grabberKey   = "weatherflow";
@@ -79,7 +81,7 @@ GetOptions ('verbose' => \$verbose,
             'current' => \$current,
             'daily' => \$daily,
             'hourly' => \$hourly,
-            'maskkeys' => \$maskKeys,
+            'maskkeys' => sub {}, # Accepted for compatibility; the token is always masked.
             );
 
 my $log = startWeatherLog(%logOptions, verbose => $verbose,
@@ -90,6 +92,16 @@ if ($verbose) {
 }
 
 LOGOK "-------------------- START OF: $0, Version $version --------------------";
+
+unless (defined $token && length $token) {
+    LOGCRIT "Missing or invalid Tempest token. Create one at https://tempestwx.com/settings/tokens and save it in the WeatherFlow settings.";
+    exit 2;
+}
+unless (defined $stationid && $stationid =~ /\A[0-9]+\z/) {
+    LOGCRIT "Missing or invalid WeatherFlow station ID. Check the WeatherFlow settings.";
+    exit 2;
+}
+my $encodedToken = uri_escape($token);
 
 requireOrLogdie('Astro::MoonPhase');
 
@@ -104,9 +116,9 @@ LOGDEB "Using timezone: $timezone, current local system time is " . _epochToIso(
 # For that reason, we also query the station observations (see below)
 # The units must be requested, the API returns the wind in m/s by default.
 my $results = apiCall(
-	url => "$url/better_forecast?station_id=$stationid&units_temp=c&units_wind=kph&units_pressure=mb&units_precip=mm&units_distance=km&api_key=$apikey",
-	maskkeys => $maskKeys,
-	keyparam => 'api_key',
+	url => "$url/better_forecast?station_id=$stationid&units_temp=c&units_wind=kph&units_pressure=mb&units_precip=mm&units_distance=km&token=$encodedToken",
+	keyparam => 'token',
+	apikey => $token,
 	info => "for location $stationid (current, daily, and hourly weather data)",
 );
 
@@ -214,9 +226,9 @@ if ( $current ) {
 
     # https://weatherflow.github.io/Tempest/api/swagger/#!/observations/getStationObservation
     my $resCurrent = apiCall(
-        url => "$url/observations/stn/$stationid?units_temp=c&units_wind=kph&units_pressure=mb&units_distance=km&units_precip=mm&api_key=$apikey",
-        maskkeys => $maskKeys,
-        keyparam => 'api_key',
+        url => "$url/observations/stn/$stationid?units_temp=c&units_wind=kph&units_pressure=mb&units_distance=km&units_precip=mm&token=$encodedToken",
+        keyparam => 'token',
+        apikey => $token,
         info => "for location $stationid (accurate current observation data)",
     );
 

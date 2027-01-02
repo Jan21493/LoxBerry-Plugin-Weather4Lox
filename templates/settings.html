@@ -716,16 +716,16 @@
                                                     </tr>
                                                     <tr>
                                                         <td width="25%">
-                                                            <label id="labelweatherflowapikey"><TMPL_VAR SETTINGS.LABEL_APIKEY></label>
+                                                            <label for="weatherflowtoken">Token</label>
                                                         </td>
                                                         <td width="50%">
-                                                            <input id="weatherflowapikey" name="weatherflowapikey" type="text" data-validation-rule="^(([A-Za-z0-9\-]){36})?$" class="textfield" value="<TMPL_VAR WEATHERFLOW.APIKEY>" data-validation-error-msg="<TMPL_VAR SETTINGS.HINT_APIKEY>" data-validation-optional="true">
+                                                            <input id="weatherflowtoken" name="weatherflowtoken" type="password" autocomplete="off" class="textfield" value="<TMPL_VAR NAME="WEATHERFLOW.TOKEN" ESCAPE=HTML>" data-validation-error-msg="<TMPL_VAR SETTINGS.HINT_WEATHERFLOW_TOKEN>" data-validation-optional="true">
                                                         </td>
                                                         <td width="5%">
                                                             &nbsp;
                                                         </td>
                                                         <td width="20%">
-                                                            &nbsp;
+                                                            <font size="-1"><TMPL_VAR SETTINGS.HINT_WEATHERFLOW_TOKEN></font>
                                                         </td>
                                                     </tr>
                                                     <tr>
@@ -899,7 +899,7 @@
     var RULE_HOSTNAME_OR_IPADDR  = 'special:hostname_or_ipaddr'; // hostname or IPv4 address
     var RULE_PORT                = 'special:port';            // port number 1-65535
     var RULE_PREFIX              = '^[a-zA-Z0-9\\-\\_]+$';         // letters and digits, min 1 char
-    var RULE_WEATHERFLOW_APIKEY  = '^([A-Za-z0-9\\-]){36}$'; // WeatherFlow API key: 36 chars
+    var RULE_WEATHERFLOW_TOKEN   = '^\\s*(?:token=)?[A-Za-z0-9._~-]+={0,2}\\s*$';
     var RULE_COORD_LAT           = 'special:number-min-max-value:-90:90';   // latitude -90..90
     var RULE_COORD_LONG          = 'special:number-min-max-value:-180:180'; // longitude -180..180
     // Station ID: letters, digits, whitespace, accented chars, and some special chars commonly used in station names (e.g. _- . ! ?)
@@ -1016,7 +1016,7 @@
         openweather:    ['#openweatherapikey'],
         wttrin:         ['#wttrinstationid'],
         wetteronline:   ['#wetteronlinestationid'],
-        weatherflow:    ['#weatherflowapikey', '#weatherflowstationid'],
+        weatherflow:    ['#weatherflowtoken', '#weatherflowstationid'],
         openmeteo:      [],
         brightsky:      []
     };
@@ -1284,7 +1284,7 @@
         $('#wetteronlinestationid').attr('data-validation-rule', RULE_WO_STATIONID);
         $('#foshkserver').attr('data-validation-rule',          RULE_HOSTNAME_OR_IPADDR);
         $('#foshkport').attr('data-validation-rule',            RULE_PORT);
-        $('#weatherflowapikey').attr('data-validation-rule',    RULE_WEATHERFLOW_APIKEY);
+        $('#weatherflowtoken').attr('data-validation-rule',     RULE_WEATHERFLOW_TOKEN);
         $('#weatherflowstationid').attr('data-validation-rule', RULE_DIGITS);
         $('#coordlat').attr('data-validation-rule',             RULE_COORD_LAT);
         $('#coordlong').attr('data-validation-rule',            RULE_COORD_LONG);
@@ -1300,7 +1300,7 @@
         validate_enable('#wetteronlinestationid');
         validate_enable('#coordlat');
         validate_enable('#coordlong');
-        validate_enable('#weatherflowapikey');
+        validate_enable('#weatherflowtoken');
         validate_enable('#weatherflowstationid');
 
         // Initialize validation state on page load based on current switch positions
@@ -1312,7 +1312,7 @@
         removeFromValidation('#openweatherapikey');
         removeFromValidation('#wttrinstationid');
         removeFromValidation('#wetteronlinestationid');
-        removeFromValidation('#weatherflowapikey');
+        removeFromValidation('#weatherflowtoken');
         removeFromValidation('#weatherflowstationid');
 
         // Set correct required state based on current selections
@@ -1327,7 +1327,7 @@
         updateSaveButton();
 
         // Re-check on every change in any validated field
-        $('#wustationid, #foshkserver, #foshkport, #loxprefix, #visualcrossingapikey, #openweatherapikey, #wttrinstationid, #wetteronlinestationid, #coordlat, #coordlong, #weatherflowapikey, #weatherflowstationid')
+        $('#wustationid, #foshkserver, #foshkport, #loxprefix, #visualcrossingapikey, #openweatherapikey, #wttrinstationid, #wetteronlinestationid, #coordlat, #coordlong, #weatherflowtoken, #weatherflowstationid')
             .on('input blur keyup', function() {
                 updateSaveButton();
             });

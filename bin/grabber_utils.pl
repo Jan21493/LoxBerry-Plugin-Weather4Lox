@@ -147,6 +147,7 @@ sub apiCall {
     # Check status of request
     my $urlstatus = $res->status_line;
     my $urlstatuscode = substr($urlstatus,0,3);
+    $urlstatus = sanitizeDump($urlstatus, $apikey, $keyparam) if $maskkeys;
 
     if ($urlstatuscode ne "200") {
         if ($failok) {
@@ -210,7 +211,8 @@ sub apiCall {
             return undef;
         }
     } else {
-        $decodedJson = decode_json($content);
+        $decodedJson = eval { decode_json($content) };
+        die sanitizeDump($@, $apikey, $keyparam) if $@;
     }
 
     my $body    = '';

@@ -23,11 +23,12 @@ use Encode;
 use HTML::Entities qw(decode_entities);
 use Scalar::Util qw(looks_like_number);
 use LWP::UserAgent;
+use URI::Escape qw(uri_escape);
 use Config::Simple '-strict';
 use LoxBerry::System;
 use LoxBerry::Web;
 use lib "$lbpbindir/lib";
-use Weather4Lox::Input qw(is_interval);
+use Weather4Lox::Input qw(is_interval tempest_token);
 use Weather4Lox::LoxValues qw(selected_lox_values);
 use Weather4Lox::OpenMeteo qw(@MODELS);
 use Fcntl qw(:flock);
@@ -102,6 +103,8 @@ eval {
 
     my $central_lat  = $R->{coordlat};
     my $central_long = $R->{coordlong};
+    my $weatherflow_token = tempest_token($R->{weatherflowtoken});
+    die "$L{'SETTINGS.HINT_WEATHERFLOW_TOKEN'}\n" unless defined $weatherflow_token;
 
     my $response;
     my $apicheck_error;
@@ -125,13 +128,14 @@ eval {
                               ( ($R->{usealternatehfc}) && ($R->{weatherservicehfc} // '') eq "weatherflow") ) ) {
         push @checks, "\n" . $L{'SETTINGS.SAVING_CHECK_WEATHERFLOW'};
         my $url       = "https://swd.weatherflow.com/swd/rest";
-        my $apikey    = $R->{weatherflowapikey} // '';
         my $stationid = $R->{weatherflowstationid} // '';
-        my $queryURL  = "$url/observations/station/$stationid?token=$apikey";
-        push @checks, " - Checking WeatherFlow API: $queryURL";
-
-        # Verify API call and check if response contains expected 'station_id' element
-        ($response, $apicheck_error) = verifyApiCall(url => $queryURL, path => ['station_id']);
+        die "$L{'SETTINGS.HINT_WEATHERFLOW_TOKEN'}\n" unless length $weatherflow_token;
+        die "$L{'SETTINGS.HINT_STATIONID'}\n" unless $stationid =~ /\A[0-9]+\z/;
+        ($response, $apicheck_error) = verifyApiCall(
+            url => "$url/observations/station/$stationid",
+            token => $weatherflow_token,
+            path => ['station_id'],
+        );
     }
 
     if (!$apicheck_error && ( ( ($R->{getdata})         && ($R->{weatherservice}    // '') eq "visualcrossing") ||
@@ -252,7 +256,8 @@ eval {
 
     $cfg->param("OPENWEATHER.APIKEY", $R->{openweatherapikey} // "");
 
-    $cfg->param("WEATHERFLOW.APIKEY", $R->{weatherflowapikey} // "");
+    $cfg->param("WEATHERFLOW.TOKEN", $weatherflow_token);
+    $cfg->delete('WEATHERFLOW.APIKEY');
     $cfg->param("WEATHERFLOW.STATIONID", $R->{weatherflowstationid} // "");
 
     $cfg->param("VISUALCROSSING.APIKEY", $R->{visualcrossingapikey} // "");
@@ -367,6 +372,7 @@ json_out({ ok => 1, checks => \@checks });
 # Verify API call for different weather services
 # Parameters:
 # - url: API URL to call
+# - token: optional Tempest token, kept out of diagnostics
 # - match: regular expression to extract specific part of response
 # - path: path elements from API response, used to check if response contains this element
 # Returns:
@@ -384,16 +390,18 @@ sub verifyApiCall {
 
     # Perform the API call
     my $ua  = LWP::UserAgent->new( agent => $userAgent );
-    my $res = $ua->get($url);
+    my $token = $p{token};
+    my $res = $ua->get(defined $token ? "$url?token=" . uri_escape($token) : $url);
     my $content = $res->decoded_content(charset => 'utf-8');
 
     # Check status of request
     my $urlstatus = $res->status_line;
     my $urlstatuscode = substr($urlstatus, 0, 3);
-    push @checks, " - HTTP status: $urlstatus";
+    push @checks, " - HTTP status: " . (defined $token ? $urlstatuscode : $urlstatus);
 
     # return error if API call fails
     if ($urlstatuscode eq "401") {
+        return (undef, $L{'SETTINGS.HINT_WEATHERFLOW_TOKEN'} . " (HTTP 401)") if defined $token;
         return (undef, $L{'SETTINGS.SAVING_ERR_API_KEY'} . " URL: $url");
     } elsif ($urlstatuscode eq "440") {
         return (undef, $L{'SETTINGS.SAVING_ERR_NO_STATION'} . " URL: $url");
@@ -445,6 +453,9 @@ sub verifyApiCall {
         } else {
             return (undef, "Match NOT found in response for regex. URL: $url, content format may have changed -> report error to plugin developer!");
         }
+    } elsif (defined $token) {
+        $decodedJson = eval { $json->decode("$content") };
+        return (undef, "Invalid WeatherFlow API response.") if $@;
     } else {
         $decodedJson = $json->decode("$content");
     }
@@ -473,6 +484,6 @@ sub verifyApiCall {
             return (undef, "Path element(s) NOT found: Unexpected JSON structure");
         }
     }
-    push @checks, " - Found value for path element(s): $cur, done with this check!";
+    push @checks, defined $token ? " - Found station ID." : " - Found value for path element(s): $cur, done with this check!";
     return ($cur, undef);
 }
